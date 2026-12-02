@@ -25,41 +25,57 @@ import { CartProvider } from './context/CartContext';
 import AppLayout from './components/layout/AppLayout';
 import ProtectedRoute from './components/layout/ProtectedRoute';
 import ErrorBoundary from './components/feedback/ErrorBoundary';
+import { attemptChunkRecoveryReload, clearChunkRecoveryFlag } from './utils/chunkRecovery';
 
 // Public Storefront (HomePage statically imported for fastest First Contentful Paint)
 import HomePage from './pages/HomePage';
 
+function lazyWithRetry(importer) {
+  return lazy(async () => {
+    try {
+      const mod = await importer();
+      clearChunkRecoveryFlag();
+      return mod;
+    } catch (err) {
+      if (attemptChunkRecoveryReload(err)) {
+        return new Promise(() => {});
+      }
+      throw err;
+    }
+  });
+}
+
 // Lazy-loaded routes for optimal bundle splitting and performance
-const ShopPage = lazy(() => import('./pages/ShopPage'));
-const BundlesPage = lazy(() => import('./pages/BundlesPage'));
-const ProductDetailPage = lazy(() => import('./pages/ProductDetailPage'));
-const CartPage = lazy(() => import('./pages/CartPage'));
-const CheckoutPage = lazy(() => import('./pages/CheckoutPage'));
-const OrderSuccessPage = lazy(() => import('./pages/OrderSuccessPage'));
-const OrderTrackingPage = lazy(() => import('./pages/OrderTrackingPage'));
-const AuthPage = lazy(() => import('./pages/AuthPage'));
-const GoogleCallbackPage = lazy(() => import('./pages/GoogleCallbackPage'));
-const ForgotPasswordPage = lazy(() => import('./pages/ForgotPasswordPage'));
-const ResetPasswordPage = lazy(() => import('./pages/ResetPasswordPage'));
+const ShopPage = lazyWithRetry(() => import('./pages/ShopPage'));
+const BundlesPage = lazyWithRetry(() => import('./pages/BundlesPage'));
+const ProductDetailPage = lazyWithRetry(() => import('./pages/ProductDetailPage'));
+const CartPage = lazyWithRetry(() => import('./pages/CartPage'));
+const CheckoutPage = lazyWithRetry(() => import('./pages/CheckoutPage'));
+const OrderSuccessPage = lazyWithRetry(() => import('./pages/OrderSuccessPage'));
+const OrderTrackingPage = lazyWithRetry(() => import('./pages/OrderTrackingPage'));
+const AuthPage = lazyWithRetry(() => import('./pages/AuthPage'));
+const GoogleCallbackPage = lazyWithRetry(() => import('./pages/GoogleCallbackPage'));
+const ForgotPasswordPage = lazyWithRetry(() => import('./pages/ForgotPasswordPage'));
+const ResetPasswordPage = lazyWithRetry(() => import('./pages/ResetPasswordPage'));
 
 // Institutional & Content Pages
-const AboutPage = lazy(() => import('./pages/content/AboutPage'));
-const BlogPage = lazy(() => import('./pages/content/BlogPage'));
-const ContactPage = lazy(() => import('./pages/content/ContactPage'));
-const FaqPage = lazy(() => import('./pages/content/FaqPage'));
-const ShippingPolicyPage = lazy(() => import('./pages/content/ShippingPolicyPage'));
-const ReturnsPolicyPage = lazy(() => import('./pages/content/ReturnsPolicyPage'));
-const PrivacyPolicyPage = lazy(() => import('./pages/content/PrivacyPolicyPage'));
-const TermsPage = lazy(() => import('./pages/content/TermsPage'));
+const AboutPage = lazyWithRetry(() => import('./pages/content/AboutPage'));
+const BlogPage = lazyWithRetry(() => import('./pages/content/BlogPage'));
+const ContactPage = lazyWithRetry(() => import('./pages/content/ContactPage'));
+const FaqPage = lazyWithRetry(() => import('./pages/content/FaqPage'));
+const ShippingPolicyPage = lazyWithRetry(() => import('./pages/content/ShippingPolicyPage'));
+const ReturnsPolicyPage = lazyWithRetry(() => import('./pages/content/ReturnsPolicyPage'));
+const PrivacyPolicyPage = lazyWithRetry(() => import('./pages/content/PrivacyPolicyPage'));
+const TermsPage = lazyWithRetry(() => import('./pages/content/TermsPage'));
 
 // Customer Account Pages (Protected)
-const ProfilePage = lazy(() => import('./pages/account/ProfilePage'));
-const OrdersPage = lazy(() => import('./pages/account/OrdersPage'));
-const OrderDetailPage = lazy(() => import('./pages/account/OrderDetailPage'));
-const AddressesPage = lazy(() => import('./pages/account/AddressesPage'));
-const WishlistPage = lazy(() => import('./pages/account/WishlistPage'));
-const LoyaltyPage = lazy(() => import('./pages/account/LoyaltyPage'));
-const SubscriptionsPage = lazy(() => import('./pages/account/SubscriptionsPage'));
+const ProfilePage = lazyWithRetry(() => import('./pages/account/ProfilePage'));
+const OrdersPage = lazyWithRetry(() => import('./pages/account/OrdersPage'));
+const OrderDetailPage = lazyWithRetry(() => import('./pages/account/OrderDetailPage'));
+const AddressesPage = lazyWithRetry(() => import('./pages/account/AddressesPage'));
+const WishlistPage = lazyWithRetry(() => import('./pages/account/WishlistPage'));
+const LoyaltyPage = lazyWithRetry(() => import('./pages/account/LoyaltyPage'));
+const SubscriptionsPage = lazyWithRetry(() => import('./pages/account/SubscriptionsPage'));
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage'));
 
 // Clean luxury suspense fallback

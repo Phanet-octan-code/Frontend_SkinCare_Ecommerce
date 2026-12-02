@@ -1,5 +1,6 @@
 import React from 'react';
 import { RefreshCw, Home } from 'lucide-react';
+import { attemptChunkRecoveryReload, clearChunkRecoveryFlag } from '../../utils/chunkRecovery';
 
 export class ErrorBoundary extends React.Component {
   constructor(props) {
@@ -13,10 +14,12 @@ export class ErrorBoundary extends React.Component {
 
   componentDidCatch(error, errorInfo) {
     console.error('UI Exception caught by ErrorBoundary:', error, errorInfo);
+    attemptChunkRecoveryReload(error);
   }
 
   render() {
     if (this.state.hasError) {
+      const homeHref = import.meta.env.BASE_URL || '/';
       return (
         <div className="min-h-[60vh] flex flex-col items-center justify-center p-6 text-center bg-[#FAF9F5]">
           <div className="max-w-md w-full bg-white p-8 rounded-3xl border border-[#ECE8DE] shadow-xs">
@@ -33,6 +36,7 @@ export class ErrorBoundary extends React.Component {
               <button
                 type="button"
                 onClick={() => {
+                  clearChunkRecoveryFlag();
                   this.setState({ hasError: false });
                   window.location.reload();
                 }}
@@ -42,7 +46,7 @@ export class ErrorBoundary extends React.Component {
                 <span>Reload Page</span>
               </button>
               <a
-                href="/"
+                href={homeHref}
                 className="px-5 py-2.5 rounded-full border border-[#ECE8DE] hover:border-[#1F2520] text-[#1F2520] text-xs font-semibold tracking-wider uppercase transition-colors flex items-center gap-1.5 no-underline"
               >
                 <Home size={14} />
