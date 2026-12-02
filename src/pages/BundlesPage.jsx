@@ -1,5 +1,4 @@
 import React, { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
 import catalogService from '../services/catalogService';
 import { useCart } from '../context/CartContext';
 import { useCurrency } from '../context/CurrencyContext';
@@ -25,7 +24,7 @@ export default function BundlesPage() {
           setError(null);
         }
       })
-      .catch((err) => {
+      .catch(() => {
         if (mounted) {
           setError('Unable to load promotional bundles at this time.');
         }

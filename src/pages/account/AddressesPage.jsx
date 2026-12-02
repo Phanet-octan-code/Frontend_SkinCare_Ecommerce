@@ -6,7 +6,7 @@ import Breadcrumbs from '../../components/navigation/Breadcrumbs';
 import AccountNav from '../../components/navigation/AccountNav';
 import Input from '../../components/forms/Input';
 import EmptyState from '../../components/feedback/EmptyState';
-import { MapPin, Plus, Trash2, Edit2, CheckCircle2, X, Building, Home, Check } from 'lucide-react';
+import { MapPin, Plus, Trash2, Edit2, X, Check } from 'lucide-react';
 
 export default function AddressesPage() {
   const [addresses, setAddresses] = useState([]);

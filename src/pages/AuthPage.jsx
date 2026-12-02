@@ -5,6 +5,9 @@ import { useToast } from '../context/ToastContext';
 import { useTranslation } from '../i18n/LanguageContext';
 import Input from '../components/forms/Input';
 import Breadcrumbs from '../components/navigation/Breadcrumbs';
+import GoogleSignInButton, { AuthOrDivider } from '../components/auth/GoogleSignInButton';
+import authService from '../services/authService';
+import { getGoogleOAuthErrorMessage } from '../utils/oauthErrors';
 import { Lock, Mail, User, Phone, ArrowRight, Sparkles, ShieldCheck, Leaf } from 'lucide-react';
 
 export default function AuthPage({ initialMode }) {
@@ -53,6 +56,18 @@ export default function AuthPage({ initialMode }) {
   });
   const [regLoading, setRegLoading] = useState(false);
   const [regErrors, setRegErrors] = useState({});
+  const [googleLoading, setGoogleLoading] = useState(false);
+
+  const oauthErrorParam = searchParams.get('oauth_error');
+  const loginGeneralError = loginErrors.general || (oauthErrorParam ? getGoogleOAuthErrorMessage(oauthErrorParam) : null);
+
+  const handleGoogleAuth = () => {
+    if (googleLoading || loginLoading || regLoading) return;
+    setGoogleLoading(true);
+    setLoginErrors({});
+    setRegErrors({});
+    window.location.assign(authService.getGoogleRedirectUrl(from));
+  };
 
   const handleLoginSubmit = async (e) => {
     e.preventDefault();
@@ -118,7 +133,7 @@ export default function AuthPage({ initialMode }) {
 
   return (
     <div className="bg-[#FAF9F5] min-h-screen py-8 sm:py-12 md:py-16">
-      <div className="container max-w-md mx-auto px-4">
+      <div className="w-full max-w-md mx-auto px-4">
         {/* Breadcrumbs */}
         <Breadcrumbs items={[{ label: activeTab === 'login' ? 'Client Sign In' : 'Create Account' }]} />
 
@@ -172,9 +187,9 @@ export default function AuthPage({ initialMode }) {
           {/* SIGN IN FORM */}
           {activeTab === 'login' && (
             <form onSubmit={handleLoginSubmit} className="space-y-4">
-              {loginErrors.general && (
+              {loginGeneralError && (
                 <div className="p-3.5 rounded-xl bg-[#C55A48]/10 border border-[#C55A48]/20 text-[#C55A48] text-xs font-medium">
-                  {loginErrors.general}
+                  {loginGeneralError}
                 </div>
               )}
 
@@ -216,12 +231,20 @@ export default function AuthPage({ initialMode }) {
 
               <button
                 type="submit"
-                disabled={loginLoading}
+                disabled={loginLoading || googleLoading}
                 className="w-full py-3.5 px-6 rounded-full bg-[#1F2520] hover:bg-[#71856B] text-white text-xs sm:text-sm font-medium tracking-wide flex items-center justify-center gap-2 shadow-xs active:scale-[0.98] transition-all disabled:opacity-50"
               >
                 <span>{loginLoading ? 'Signing In...' : 'Sign In to Boutique'}</span>
                 <ArrowRight size={15} />
               </button>
+
+              <AuthOrDivider />
+
+              <GoogleSignInButton
+                onClick={handleGoogleAuth}
+                loading={googleLoading}
+                disabled={loginLoading}
+              />
 
               <div className="text-center text-xs text-[#7A8578] pt-2">
                 Don't have an account yet?{' '}
@@ -303,12 +326,20 @@ export default function AuthPage({ initialMode }) {
 
               <button
                 type="submit"
-                disabled={regLoading}
+                disabled={regLoading || googleLoading}
                 className="w-full py-3.5 px-6 rounded-full bg-[#1F2520] hover:bg-[#71856B] text-white text-xs sm:text-sm font-medium tracking-wide flex items-center justify-center gap-2 shadow-xs active:scale-[0.98] transition-all disabled:opacity-50"
               >
                 <span>{regLoading ? 'Creating Account...' : 'Join Dispensary Circle'}</span>
                 <Sparkles size={15} />
               </button>
+
+              <AuthOrDivider />
+
+              <GoogleSignInButton
+                onClick={handleGoogleAuth}
+                loading={googleLoading}
+                disabled={regLoading}
+              />
 
               <div className="text-center text-xs text-[#7A8578] pt-2">
                 Already registered?{' '}

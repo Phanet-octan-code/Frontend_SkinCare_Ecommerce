@@ -1,18 +1,16 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import orderService from '../../services/orderService';
-import { useCurrency } from '../../context/CurrencyContext';
 import { useTranslation } from '../../i18n/LanguageContext';
 import { formatDate, formatOrderStatus, formatOrderPrice } from '../../utils/formatters';
 import Breadcrumbs from '../../components/navigation/Breadcrumbs';
 import AccountNav from '../../components/navigation/AccountNav';
 import EmptyState from '../../components/feedback/EmptyState';
-import { Package, Truck, Eye, ArrowRight, Clock, ShieldCheck } from 'lucide-react';
+import { Package, Truck, Eye } from 'lucide-react';
 
 export default function OrdersPage() {
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
-  const { format } = useCurrency();
   const { t, language } = useTranslation();
 
   useEffect(() => {

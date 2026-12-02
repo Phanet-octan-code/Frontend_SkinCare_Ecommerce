@@ -25,7 +25,7 @@ export default function SubscriptionsPage() {
         setSubscriptions(data || []);
         setError(null);
       })
-      .catch((err) => {
+      .catch(() => {
         setError('Unable to load your subscriptions at this time.');
       })
       .finally(() => setLoading(false));

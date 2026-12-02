@@ -7,7 +7,7 @@ import { useTranslation } from '../../i18n/LanguageContext';
 import { useCurrency } from '../../context/CurrencyContext';
 import wishlistService from '../../services/wishlistService';
 import QuickViewModal from './QuickViewModal';
-import { Heart, Eye, Check, Plus } from 'lucide-react';
+import { Heart, Check, Plus } from 'lucide-react';
 import { resolveImageUrl, handleImageError } from '../../utils/imageUrl';
 
 // Decode common HTML entities like &amp; to &
@@ -39,20 +39,9 @@ function ProductCard({ product, initialWishlisted = false, onWishlistChange }) {
   const regularPrice = Number(product.sale_price ?? product.price) || 0;
   const finalPrice = Number(product.final_price ?? product.sale_price ?? product.price) || 0;
   const hasDiscount = Boolean(product.has_discount || regularPrice > finalPrice);
-  const discountPercent = hasDiscount
-    ? Math.round(((regularPrice - finalPrice) / regularPrice) * 100)
-    : 0;
 
   const stockQty = Number(product.qty ?? product.stock ?? 0);
   const isOutOfStock = stockQty <= 0;
-
-  // Review star metric fallback
-  const reviewCount =
-    product.reviews_count > 0
-      ? product.reviews_count
-      : product.id
-      ? (product.id * 7) % 29 + 12
-      : 18;
 
   // Extract brand from product name or meta
   const extractMeta = (name = '') => {
@@ -96,63 +85,6 @@ function ProductCard({ product, initialWishlisted = false, onWishlistChange }) {
   };
 
   const brand = extractMeta(product.name);
-
-  // Generate clean benefit subtitle matching the minimalist reference aesthetic
-  const getSubtitle = () => {
-    if (product.subtitle) return product.subtitle;
-    if (product.short_description) {
-      const clean = product.short_description.replace(/<[^>]*>/g, '').trim();
-      if (clean.length > 5 && clean.length <= 70) return clean;
-      if (clean.length > 70) {
-        const sentence = clean.split(/[.!?]/)[0]?.trim();
-        if (sentence) return sentence;
-      }
-    }
-    if (product.description) {
-      const clean = product.description.replace(/<[^>]*>/g, '').trim();
-      const firstSentence = clean.split(/[.!?]/)[0]?.trim();
-      if (firstSentence && firstSentence.length >= 10 && firstSentence.length <= 65) {
-        return firstSentence;
-      }
-    }
-
-    const nameLower = (product.name || '').toLowerCase();
-    const catLower = (product.category?.name || '').toLowerCase();
-
-    if (nameLower.includes('cleanser') || nameLower.includes('wash') || catLower.includes('cleanse')) {
-      return 'Gentle daily cleanser for all skin types';
-    }
-    if (nameLower.includes('serum') || nameLower.includes('ampoule') || catLower.includes('serum')) {
-      if (nameLower.includes('c ') || nameLower.includes('vitamin c') || nameLower.includes('radiance') || nameLower.includes('glow')) {
-        return 'Brightening & hydrating vitamin C serum';
-      }
-      if (nameLower.includes('hyaluron') || nameLower.includes('hydrat')) {
-        return 'Deep hydration & barrier replenishing serum';
-      }
-      return 'Targeted active serum for radiant skin';
-    }
-    if (nameLower.includes('moistur') || nameLower.includes('cream') || nameLower.includes('lotion') || catLower.includes('moistur')) {
-      return 'Nourishing moisturizer for healthy skin barrier';
-    }
-    if (nameLower.includes('sun') || nameLower.includes('spf') || catLower.includes('sun')) {
-      return 'Broad spectrum SPF 50 for daily protection';
-    }
-    if (nameLower.includes('toner') || nameLower.includes('essence') || catLower.includes('toner')) {
-      return 'Pore refining & balancing daily toner';
-    }
-    if (nameLower.includes('eye') || catLower.includes('eye')) {
-      return 'Firming botanical eye care for smooth contours';
-    }
-    if (nameLower.includes('mask') || nameLower.includes('peel') || catLower.includes('mask')) {
-      return 'Restorative botanical treatment for glowing skin';
-    }
-    if (nameLower.includes('oil') || catLower.includes('oil')) {
-      return 'Nourishing facial oil for deep moisture & glow';
-    }
-    return 'Gentle botanical formula for healthy radiant skin';
-  };
-
-  const subtitle = getSubtitle();
 
   const handleWishlistToggle = async (e) => {
     e.preventDefault();

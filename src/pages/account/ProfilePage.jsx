@@ -1,19 +1,18 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
-import { useCurrency } from '../../context/CurrencyContext';
 import { useTranslation } from '../../i18n/LanguageContext';
 import authService from '../../services/authService';
 import Breadcrumbs from '../../components/navigation/Breadcrumbs';
 import AccountNav from '../../components/navigation/AccountNav';
 import Input from '../../components/forms/Input';
+import CustomerAvatar from '../../components/auth/CustomerAvatar';
 import { getCustomerAvatar, saveCustomerAvatar, compressImageFile } from '../../utils/customerAvatar';
-import { User, Lock, Save, ShieldCheck, Award, Package, CreditCard, Sparkles, CheckCircle2, Camera, Upload, Trash2 } from 'lucide-react';
+import { User, Lock, Save, ShieldCheck, Camera, Upload, Trash2, CheckCircle2, Package, Award } from 'lucide-react';
 
 export default function ProfilePage() {
   const { customer, updateCustomerState, refreshProfile } = useAuth();
   const { showToast } = useToast();
-  const { format } = useCurrency();
   const { t } = useTranslation();
 
   // Profile fields
@@ -35,7 +34,12 @@ export default function ProfilePage() {
   const [pwdLoading, setPwdLoading] = useState(false);
   const [pwdError, setPwdError] = useState(null);
 
-  // Sync state if customer updates
+  useEffect(() => {
+    if (typeof refreshProfile === 'function') {
+      refreshProfile().catch(() => {});
+    }
+  }, [refreshProfile]);
+
   useEffect(() => {
     if (customer) {
       setName(customer.name || '');
@@ -44,13 +48,6 @@ export default function ProfilePage() {
       setAvatar(getCustomerAvatar(customer));
     }
   }, [customer]);
-
-  const getInitials = (userName) => {
-    if (!userName) return 'EB';
-    const parts = userName.trim().split(/\s+/);
-    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-    return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
-  };
 
   const handleFileSelect = async (e) => {
     const file = e.target.files?.[0];
@@ -70,13 +67,9 @@ export default function ProfilePage() {
     try {
       const compressedDataUrl = await compressImageFile(file, 400, 0.88);
       setAvatar(compressedDataUrl);
-
-      // Save locally immediately
       saveCustomerAvatar(customer, compressedDataUrl);
-      const updatedCustomer = { ...customer, avatar: compressedDataUrl };
-      updateCustomerState(updatedCustomer);
+      updateCustomerState({ ...customer, avatar: compressedDataUrl });
 
-      // Also attempt backend update
       try {
         await authService.updateProfile({
           name: name.trim() || customer.name,
@@ -84,7 +77,6 @@ export default function ProfilePage() {
           avatar: compressedDataUrl,
         });
       } catch (apiErr) {
-        // Even if remote backend doesn't support avatar column, local persistence ensures zero loss
         console.warn('Backend avatar sync warning:', apiErr);
       }
 
@@ -93,9 +85,7 @@ export default function ProfilePage() {
       showToast(err.message || 'Failed to process image.', 'error');
     } finally {
       setAvatarLoading(false);
-      if (fileInputRef.current) {
-        fileInputRef.current.value = '';
-      }
+      if (fileInputRef.current) fileInputRef.current.value = '';
     }
   };
 
@@ -104,8 +94,7 @@ export default function ProfilePage() {
     try {
       setAvatar(null);
       saveCustomerAvatar(customer, null);
-      const updatedCustomer = { ...customer, avatar: null };
-      updateCustomerState(updatedCustomer);
+      updateCustomerState({ ...customer, avatar: null });
 
       try {
         await authService.updateProfile({
@@ -118,13 +107,11 @@ export default function ProfilePage() {
       }
 
       showToast('Profile photo removed.', 'info');
-    } catch (err) {
+    } catch {
       showToast('Failed to remove profile photo.', 'error');
     } finally {
       setAvatarLoading(false);
-      if (fileInputRef.current) {
-        fileInputRef.current.value = '';
-      }
+      if (fileInputRef.current) fileInputRef.current.value = '';
     }
   };
 
@@ -149,10 +136,7 @@ export default function ProfilePage() {
 
       const updated = res.customer || res.data?.customer || res.data;
       if (updated) {
-        // Keep avatar in updated state
-        if (avatar && !updated.avatar) {
-          updated.avatar = avatar;
-        }
+        if (avatar && !updated.avatar) updated.avatar = avatar;
         updateCustomerState(updated);
       }
       showToast('Profile information successfully updated.', 'success');
@@ -164,11 +148,13 @@ export default function ProfilePage() {
     }
   };
 
+  const hasExistingPassword = customer?.has_password !== false;
+
   const handlePasswordSubmit = async (e) => {
     e.preventDefault();
     setPwdError(null);
 
-    if (!currentPassword) {
+    if (hasExistingPassword && !currentPassword) {
       setPwdError('Current password is required to authorize password updates.');
       return;
     }
@@ -184,12 +170,15 @@ export default function ProfilePage() {
     setPwdLoading(true);
     try {
       await authService.updatePassword({
-        current_password: currentPassword,
+        ...(hasExistingPassword ? { current_password: currentPassword } : {}),
         password: newPassword,
         password_confirmation: confirmPassword,
       });
 
       showToast('Your security credentials have been updated.', 'success');
+      if (customer) {
+        updateCustomerState({ ...customer, has_password: true });
+      }
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
@@ -202,9 +191,8 @@ export default function ProfilePage() {
   };
 
   return (
-    <div className="bg-[#FAF9F5] min-h-screen py-8 sm:py-12 md:py-16">
-      <div className="container max-w-4xl mx-auto px-4">
-        {/* Breadcrumbs */}
+    <div className="bg-[#FAF9F5] min-h-screen py-8 sm:py-12 md:py-14">
+      <div className="w-full max-w-5xl mx-auto px-4 sm:px-6">
         <Breadcrumbs
           items={[
             { label: t('account.client_portal') || 'Client Portal', link: '/account/profile' },
@@ -215,269 +203,248 @@ export default function ProfilePage() {
         {/* Global Account Navigation Bar */}
         <AccountNav />
 
-        {/* Section Header */}
-        <div className="mb-6">
-          <h1 className="font-serif text-2xl sm:text-3xl font-normal text-[#1F2520] mb-1">
-            {t('account.profile_title') || 'Client Dashboard & Settings'}
-          </h1>
-          <p className="text-xs sm:text-sm text-[#5A6358] font-normal">
-            {t('account.profile_desc') || 'Manage your authenticated dispensary credentials, security parameters, and profile details.'}
-          </p>
-        </div>
-
-        {/* Membership Tier & Loyalty Overview Cards */}
-        {customer && (
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4 mb-8">
-            {/* Stat 1: Loyalty Tier */}
-            <div className="p-4 sm:p-5 rounded-2xl bg-white border border-[#ECE8DE] shadow-xs">
-              <span className="text-[10px] sm:text-xs uppercase font-bold tracking-[0.1em] text-[#71856B] block mb-1">
-                Dispensary Tier
-              </span>
-              <div className="flex items-center gap-2 mt-1">
-                <Award size={18} className="text-[#C29B38] shrink-0" />
-                <span className="font-serif text-base sm:text-lg font-semibold text-[#1F2520]">
-                  {customer.membership_level || 'Client'} Tier
-                </span>
-              </div>
-            </div>
-
-            {/* Stat 2: Membership ID */}
-            <div className="p-4 sm:p-5 rounded-2xl bg-white border border-[#ECE8DE] shadow-xs">
-              <span className="text-[10px] sm:text-xs uppercase font-bold tracking-[0.1em] text-[#7A8578] block mb-1">
-                Membership Code
-              </span>
-              <div className="mt-1 font-mono text-sm sm:text-base font-semibold text-[#1F2520]">
-                {customer.membership_number || 'EB-MEMBER'}
-              </div>
-            </div>
-
-            {/* Stat 3: Completed Orders */}
-            <div className="p-4 sm:p-5 rounded-2xl bg-white border border-[#ECE8DE] shadow-xs">
-              <span className="text-[10px] sm:text-xs uppercase font-bold tracking-[0.1em] text-[#7A8578] block mb-1">
-                Fulfilled Orders
-              </span>
-              <div className="flex items-center gap-2 mt-1">
-                <Package size={17} className="text-[#71856B] shrink-0" />
-                <span className="text-base sm:text-lg font-bold text-[#1F2520]">
-                  {customer.completed_orders_count || 0}
-                </span>
-              </div>
-            </div>
-
-            {/* Stat 4: Member Status */}
-            <div className="p-4 sm:p-5 rounded-2xl bg-white border border-[#ECE8DE] shadow-xs">
-              <span className="text-[10px] sm:text-xs uppercase font-bold tracking-[0.1em] text-[#7A8578] block mb-1">
-                Account Status
-              </span>
-              <div className="flex items-center gap-1.5 mt-1">
-                <CheckCircle2 size={16} className="text-[#71856B] shrink-0" />
-                <span className="text-xs sm:text-sm font-semibold text-[#71856B]">
-                  Verified Client
-                </span>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Profile Photo & Avatar Card */}
-        <div className="rounded-3xl bg-white border border-[#ECE8DE] p-6 sm:p-7 shadow-xs mb-8">
-          <div className="flex flex-col sm:flex-row items-center gap-5 sm:gap-6 text-center sm:text-left">
-            {/* Avatar Circle with Camera Quick-Action */}
-            <div className="relative group shrink-0">
-              <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-full overflow-hidden bg-[#EEF2EB] text-[#71856B] border-2 border-[#71856B]/25 flex items-center justify-center font-serif text-xl sm:text-2xl font-bold tracking-wider shadow-xs ring-4 ring-[#FAF9F5]">
-                {avatar ? (
-                  <img
+        {/* Compact Profile Photo & Quick Summary Strip */}
+        <div className="rounded-2xl bg-white border border-[#ECE8DE] p-5 sm:p-6 shadow-2xs mb-6 ui-enter-1 ui-card-interactive">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-5">
+            <div className="flex items-center gap-4 sm:gap-5">
+              <div className="relative shrink-0">
+                <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-full overflow-hidden bg-[#EEF2EB] text-[#71856B] border-2 border-[#71856B]/20 flex items-center justify-center font-serif text-xl font-bold shadow-xs">
+                  <CustomerAvatar
+                    customer={customer}
                     src={avatar}
-                    alt={customer?.name || 'User avatar'}
-                    className="w-full h-full object-cover"
+                    fallbackName={name || customer?.name}
+                    twoLetterInitials
                   />
-                ) : (
-                  getInitials(name || customer?.name)
-                )}
-              </div>
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                disabled={avatarLoading}
-                className="absolute -bottom-1 -right-1 w-8 h-8 rounded-full bg-[#1F2520] hover:bg-[#71856B] text-white flex items-center justify-center shadow-md border-2 border-white transition-transform hover:scale-110 active:scale-95 cursor-pointer disabled:opacity-50"
-                title="Change Photo"
-                aria-label="Upload customer photo"
-              >
-                <Camera size={14} />
-              </button>
-            </div>
-
-            {/* Avatar Details & Actions */}
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center justify-center sm:justify-start gap-2 flex-wrap mb-1">
-                <h3 className="font-serif text-base sm:text-lg font-normal text-[#1F2520]">
-                  {t('account.profile_photo') || 'Customer Profile Photo'}
-                </h3>
-                <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-[#FAF9F5] border border-[#ECE8DE] text-[#7A8578]">
-                  {avatar ? 'Custom Photo' : 'Default Monogram'}
-                </span>
-              </div>
-              <p className="text-xs text-[#7A8578] mb-3 max-w-lg">
-                Personalize your member experience. Your image will be displayed across your order confirmations, header navigation, and client dispensary dashboard.
-              </p>
-
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/png,image/jpeg,image/webp,image/gif"
-                onChange={handleFileSelect}
-                className="hidden"
-              />
-
-              <div className="flex items-center justify-center sm:justify-start gap-2.5 flex-wrap">
+                </div>
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
                   disabled={avatarLoading}
-                  className="px-4 py-2 rounded-full bg-[#1F2520] hover:bg-[#71856B] text-white text-xs font-medium tracking-wide flex items-center gap-1.5 shadow-2xs active:scale-95 transition-all cursor-pointer disabled:opacity-50"
+                  className="absolute -bottom-0.5 -right-0.5 w-7 h-7 rounded-full bg-[#1F2520] hover:bg-[#71856B] text-white flex items-center justify-center shadow-sm border-2 border-white transition-transform duration-200 hover:scale-110 active:scale-95 cursor-pointer disabled:opacity-50"
+                  title="Change Photo"
+                  aria-label="Upload customer photo"
                 >
-                  <Upload size={13} />
-                  <span>{avatarLoading ? 'Processing...' : (avatar ? 'Replace Photo' : 'Upload Image')}</span>
+                  <Camera size={13} />
                 </button>
+              </div>
 
-                {avatar && (
+              <div className="min-w-0">
+                <h1 className="font-serif text-lg sm:text-xl font-semibold text-[#1F2520]">
+                  {t('account.profile_photo') || 'Profile Photo'}
+                </h1>
+                <p className="text-xs text-[#7A8578] mt-0.5 mb-3">
+                  Upload a photo or keep your Google / monogram avatar.
+                </p>
+
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp,image/gif"
+                  onChange={handleFileSelect}
+                  className="hidden"
+                />
+
+                <div className="flex items-center gap-2 flex-wrap">
                   <button
                     type="button"
-                    onClick={handleRemoveAvatar}
+                    onClick={() => fileInputRef.current?.click()}
                     disabled={avatarLoading}
-                    className="px-3.5 py-2 rounded-full bg-white hover:bg-[#C55A48]/5 border border-[#ECE8DE] hover:border-[#C55A48] text-[#5A6358] hover:text-[#C55A48] text-xs font-medium tracking-wide flex items-center gap-1.5 transition-all cursor-pointer disabled:opacity-50"
+                    className="px-4 py-1.5 rounded-full bg-[#1F2520] hover:bg-[#334135] text-white text-xs font-medium inline-flex items-center gap-1.5 transition-all duration-200 active:scale-95 cursor-pointer disabled:opacity-50"
                   >
-                    <Trash2 size={13} />
-                    <span>Remove Photo</span>
+                    <Upload size={12} />
+                    <span>{avatarLoading ? 'Uploading...' : (avatar ? 'Change Photo' : 'Upload Photo')}</span>
                   </button>
-                )}
+
+                  {avatar && (
+                    <button
+                      type="button"
+                      onClick={handleRemoveAvatar}
+                      disabled={avatarLoading}
+                      className="px-3.5 py-1.5 rounded-full bg-white hover:bg-[#C55A48]/5 border border-[#ECE8DE] hover:border-[#C55A48]/50 text-[#5A6358] hover:text-[#C55A48] text-xs font-medium inline-flex items-center gap-1.5 transition-all duration-200 cursor-pointer disabled:opacity-50"
+                    >
+                      <Trash2 size={12} />
+                      <span>Remove</span>
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
+
+            {/* Clean Quick Account Badges */}
+            {customer && (
+              <div className="flex items-center gap-3 flex-wrap md:justify-end pt-3 md:pt-0 border-t md:border-t-0 border-[#F0ECE3]">
+                <div className="px-3.5 py-2 rounded-xl bg-[#FAF9F5] border border-[#ECE8DE] flex items-center gap-2">
+                  <Award size={15} className="text-[#C29B38]" />
+                  <div className="text-xs">
+                    <div className="font-semibold text-[#1F2520]">{customer.membership_level || 'Bronze'} Tier</div>
+                    <div className="text-[11px] text-[#8C9388]">{customer.membership_number || 'Member'}</div>
+                  </div>
+                </div>
+                <div className="px-3.5 py-2 rounded-xl bg-[#FAF9F5] border border-[#ECE8DE] flex items-center gap-2">
+                  <Package size={15} className="text-[#71856B]" />
+                  <div className="text-xs">
+                    <div className="font-semibold text-[#1F2520]">{customer.completed_orders_count || 0} Orders</div>
+                    <div className="text-[11px] text-[#71856B] inline-flex items-center gap-1">
+                      <CheckCircle2 size={10} /> Verified
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         </div>
 
-        {/* Dual Column: Personal Details & Password Security */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 sm:gap-8 items-start">
-          {/* Card 1: Personal Details */}
-          <div className="rounded-3xl bg-white border border-[#ECE8DE] p-6 sm:p-8 shadow-xs">
-            <h3 className="font-serif text-lg sm:text-xl font-normal text-[#1F2520] mb-4 flex items-center gap-2">
-              <User size={18} className="text-[#71856B]" />
-              <span>{t('account.personal_details') || 'Personal Information'}</span>
-            </h3>
-
-            {profileError && (
-              <div className="p-3.5 rounded-xl bg-[#C55A48]/10 border border-[#C55A48]/20 text-[#C55A48] text-xs font-medium mb-4">
-                {profileError}
+        {/* Clean 2-Column Equal-Height Forms */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
+          {/* Card 1: Personal Information */}
+          <div className="rounded-2xl bg-white border border-[#ECE8DE] p-6 sm:p-7 shadow-2xs flex flex-col justify-between ui-enter-2 ui-card-interactive">
+            <div>
+              <div className="flex items-center justify-between gap-2 mb-5">
+                <h2 className="font-serif text-lg sm:text-xl font-semibold text-[#1F2520] flex items-center gap-2">
+                  <User size={18} className="text-[#71856B]" />
+                  <span>{t('account.personal_info') || 'Personal Information'}</span>
+                </h2>
+                {customer?.auth_provider === 'google' && (
+                  <span className="px-2.5 py-0.5 rounded-full bg-[#EEF2EB] text-[#435C40] text-[10.5px] font-semibold">
+                    Google Linked
+                  </span>
+                )}
               </div>
-            )}
 
-            <form onSubmit={handleProfileSubmit} className="space-y-4">
-              <Input
-                label={t('account.full_name') || 'Full Name'}
-                name="name"
-                required
-                placeholder="e.g. Jane Doe"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-              />
+              {profileError && (
+                <div className="p-3 rounded-xl bg-[#C55A48]/10 border border-[#C55A48]/20 text-[#C55A48] text-xs font-medium mb-4">
+                  {profileError}
+                </div>
+              )}
 
-              <Input
-                label={t('account.phone_number') || 'Phone Number'}
-                name="phone"
-                placeholder="+855 12 345 678"
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-              />
-
-              <div>
-                <label className="block text-xs font-semibold text-[#1F2520] mb-1.5">
-                  {t('account.email_address') || 'Email Address'}
-                </label>
-                <input
-                  type="email"
-                  disabled
-                  value={customer?.email || ''}
-                  className="w-full px-4 py-2.5 rounded-xl border border-[#ECE8DE] bg-[#FAF9F5] text-xs sm:text-sm text-[#7A8578] cursor-not-allowed outline-none"
+              <form id="profile-info-form" onSubmit={handleProfileSubmit} className="space-y-4">
+                <Input
+                  label={t('account.full_name') || 'Full Name'}
+                  name="name"
+                  required
+                  placeholder="e.g. Jane Doe"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
                 />
-              </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-[#1F2520] mb-1.5">
-                  {t('account.default_address') || 'Delivery Address'}
-                </label>
-                <input
-                  type="text"
-                  placeholder="e.g. St. 214, Sangkat Boeung Keng Kang 1, Phnom Penh"
-                  value={address}
-                  onChange={(e) => setAddress(e.target.value)}
-                  className="w-full px-4 py-2.5 rounded-xl border border-[#ECE8DE] bg-white text-xs sm:text-sm text-[#1F2520] focus:border-[#71856B] focus:ring-1 focus:ring-[#71856B] outline-none transition-all"
+                <Input
+                  label={t('account.phone_number') || 'Phone Number'}
+                  name="phone"
+                  placeholder="+855 12 345 678"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
                 />
-              </div>
 
+                <div>
+                  <label className="block text-xs font-semibold text-[#1F2520] mb-1.5">
+                    {t('account.email_address') || 'Email Address'}
+                  </label>
+                  <input
+                    type="email"
+                    disabled
+                    value={customer?.email || ''}
+                    className="w-full px-4 py-2.5 rounded-xl border border-[#ECE8DE] bg-[#FAF9F5] text-xs sm:text-sm text-[#7A8578] cursor-not-allowed outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-[#1F2520] mb-1.5">
+                    {t('account.default_address') || 'Default Delivery Address'}
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="e.g. St. 214, Sangkat Boeung Keng Kang 1, Phnom Penh"
+                    value={address}
+                    onChange={(e) => setAddress(e.target.value)}
+                    className="w-full px-4 py-2.5 rounded-xl border border-[#ECE8DE] bg-white text-xs sm:text-sm text-[#1F2520] focus:border-[#71856B] focus:ring-2 focus:ring-[#71856B]/15 outline-none transition-all"
+                  />
+                </div>
+              </form>
+            </div>
+
+            <div className="pt-6 mt-6 border-t border-[#F0ECE3]">
               <button
                 type="submit"
+                form="profile-info-form"
                 disabled={profileLoading}
-                className="w-full sm:w-auto px-6 py-3 rounded-full bg-[#1F2520] hover:bg-[#71856B] text-white text-xs sm:text-sm font-medium tracking-wide flex items-center justify-center gap-2 shadow-xs active:scale-[0.98] transition-all disabled:opacity-50"
+                className="w-full sm:w-auto px-6 py-3 rounded-full bg-[#1F2520] hover:bg-[#334135] text-white text-xs sm:text-sm font-semibold tracking-wide inline-flex items-center justify-center gap-2 shadow-xs hover:-translate-y-0.5 active:scale-[0.98] transition-all duration-200 cursor-pointer disabled:opacity-50"
               >
                 <Save size={15} />
-                <span>{profileLoading ? t('account.saving') || 'Saving...' : t('account.save_changes') || 'Save Profile Changes'}</span>
+                <span>{profileLoading ? t('account.saving') || 'Saving...' : t('account.save_changes') || 'Save Changes'}</span>
               </button>
-            </form>
+            </div>
           </div>
 
-          {/* Card 2: Password Security */}
-          <div className="rounded-3xl bg-white border border-[#ECE8DE] p-6 sm:p-8 shadow-xs">
-            <h3 className="font-serif text-lg sm:text-xl font-normal text-[#1F2520] mb-4 flex items-center gap-2">
-              <Lock size={18} className="text-[#71856B]" />
-              <span>{t('account.security_password') || 'Security & Credentials'}</span>
-            </h3>
+          {/* Card 2: Password & Security */}
+          <div className="rounded-2xl bg-white border border-[#ECE8DE] p-6 sm:p-7 shadow-2xs flex flex-col justify-between ui-enter-3 ui-card-interactive">
+            <div>
+              <h2 className="font-serif text-lg sm:text-xl font-semibold text-[#1F2520] mb-5 flex items-center gap-2">
+                <Lock size={18} className="text-[#71856B]" />
+                <span>{t('account.security_password') || 'Security & Password'}</span>
+              </h2>
 
-            {pwdError && (
-              <div className="p-3.5 rounded-xl bg-[#C55A48]/10 border border-[#C55A48]/20 text-[#C55A48] text-xs font-medium mb-4">
-                {pwdError}
-              </div>
-            )}
+              {pwdError && (
+                <div className="p-3 rounded-xl bg-[#C55A48]/10 border border-[#C55A48]/20 text-[#C55A48] text-xs font-medium mb-4">
+                  {pwdError}
+                </div>
+              )}
 
-            <form onSubmit={handlePasswordSubmit} className="space-y-4">
-              <Input
-                label={t('account.current_password') || 'Current Password'}
-                name="current_password"
-                type="password"
-                required
-                placeholder="••••••••"
-                value={currentPassword}
-                onChange={(e) => setCurrentPassword(e.target.value)}
-              />
+              <form id="profile-password-form" onSubmit={handlePasswordSubmit} className="space-y-4">
+                {hasExistingPassword ? (
+                  <Input
+                    label={t('account.current_password') || 'Current Password'}
+                    name="current_password"
+                    type="password"
+                    required
+                    placeholder="••••••••"
+                    value={currentPassword}
+                    onChange={(e) => setCurrentPassword(e.target.value)}
+                  />
+                ) : (
+                  <div className="p-3.5 rounded-xl bg-[#EEF2EB]/80 border border-[#71856B]/20 text-[#435C40] text-xs leading-relaxed">
+                    Signed in with Google. Set an optional password below if you also want to sign in with email.
+                  </div>
+                )}
 
-              <Input
-                label={t('account.new_password') || 'New Password'}
-                name="new_password"
-                type="password"
-                required
-                placeholder="Min 6 characters"
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-              />
+                <Input
+                  label={t('account.new_password') || 'New Password'}
+                  name="new_password"
+                  type="password"
+                  required
+                  placeholder="Min 6 characters"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                />
 
-              <Input
-                label={t('account.confirm_password') || 'Confirm New Password'}
-                name="confirm_password"
-                type="password"
-                required
-                placeholder="Repeat new password"
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-              />
+                <Input
+                  label={t('account.confirm_password') || 'Confirm New Password'}
+                  name="confirm_password"
+                  type="password"
+                  required
+                  placeholder="Repeat new password"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                />
+              </form>
+            </div>
 
+            <div className="pt-6 mt-6 border-t border-[#F0ECE3]">
               <button
                 type="submit"
+                form="profile-password-form"
                 disabled={pwdLoading}
-                className="w-full sm:w-auto px-6 py-3 rounded-full border border-[#1F2520] text-[#1F2520] hover:bg-[#1F2520] hover:text-white text-xs sm:text-sm font-medium tracking-wide flex items-center justify-center gap-2 shadow-xs active:scale-[0.98] transition-all disabled:opacity-50"
+                className="w-full sm:w-auto px-6 py-3 rounded-full bg-white hover:bg-[#1F2520] border border-[#1F2520] text-[#1F2520] hover:text-white text-xs sm:text-sm font-semibold tracking-wide inline-flex items-center justify-center gap-2 shadow-2xs hover:-translate-y-0.5 active:scale-[0.98] transition-all duration-200 cursor-pointer disabled:opacity-50"
               >
                 <ShieldCheck size={15} />
-                <span>{pwdLoading ? t('account.updating') || 'Updating...' : t('account.update_password') || 'Update Password'}</span>
+                <span>
+                  {pwdLoading
+                    ? t('account.updating') || 'Updating...'
+                    : hasExistingPassword
+                      ? t('account.update_password') || 'Update Password'
+                      : 'Set Account Password'}
+                </span>
               </button>
-            </form>
+            </div>
           </div>
         </div>
       </div>

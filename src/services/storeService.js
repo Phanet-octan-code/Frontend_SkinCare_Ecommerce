@@ -80,7 +80,7 @@ export const storeService = {
         }
         return res.data;
       })
-      .catch((err) => {
+      .catch(() => {
         // Fallback to individual getSettings if bootstrap route is unavailable
         return this.getSettings(forceRefresh);
       })
@@ -125,7 +125,7 @@ export const storeService = {
         }
         return res.data;
       })
-      .catch((err) => {
+      .catch(() => {
         if (settingsCache) return settingsCache;
         const initial = this.getInitialSettings();
         if (initial) return initial;

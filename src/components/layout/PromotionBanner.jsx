@@ -1,17 +1,13 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { X, ArrowRight, Tag } from 'lucide-react';
+import { X, ArrowRight } from 'lucide-react';
 import catalogService from '../../services/catalogService';
-import { useCurrency } from '../../context/CurrencyContext';
-import { useTranslation } from '../../i18n/LanguageContext';
 
 const DISMISS_KEY = 'elixir_dismissed_promo_banner_v1';
 
 export default function PromotionBanner() {
   const location = useLocation();
   const isHomePage = location.pathname === '/' || location.pathname === '/home';
-  const { format } = useCurrency();
-  const { t } = useTranslation();
 
   // Initial cached promotions for instant 0ms first render
   const cached = catalogService.getInitialPromotions();

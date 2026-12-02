@@ -2,17 +2,15 @@ import React, { useState } from 'react';
 import { useSearchParams, useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
-import { useTranslation } from '../i18n/LanguageContext';
 import Input from '../components/forms/Input';
 import Breadcrumbs from '../components/navigation/Breadcrumbs';
-import { Lock, Mail, KeyRound, ArrowRight, ShieldCheck, CheckCircle2 } from 'lucide-react';
+import { Lock, Mail, KeyRound, ArrowRight } from 'lucide-react';
 
 export default function ResetPasswordPage() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const { resetPassword } = useAuth();
   const { showToast } = useToast();
-  const { t } = useTranslation();
 
   const [email, setEmail] = useState(searchParams.get('email') || '');
   const [token, setToken] = useState(searchParams.get('token') || '');

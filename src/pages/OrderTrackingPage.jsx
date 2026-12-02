@@ -3,7 +3,6 @@ import { useSearchParams, Link } from 'react-router-dom';
 import orderService from '../services/orderService';
 import { useCurrency } from '../context/CurrencyContext';
 import { useAuth } from '../context/AuthContext';
-import { useTranslation } from '../i18n/LanguageContext';
 import { formatDate } from '../utils/formatters';
 import { resolveImageUrl, handleImageError } from '../utils/imageUrl';
 import Breadcrumbs from '../components/navigation/Breadcrumbs';
@@ -13,11 +12,9 @@ import {
   CheckCircle2,
   Package,
   AlertCircle,
-  Clock,
   ShieldCheck,
   CreditCard,
   MapPin,
-  ExternalLink,
   Copy,
   Check,
   User,
@@ -29,7 +26,6 @@ export default function OrderTrackingPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const { customer, isAuthenticated } = useAuth();
   const { format } = useCurrency();
-  const { t } = useTranslation();
 
   // Query parameter parsing
   const initialRef = searchParams.get('reference') || searchParams.get('query') || '';

@@ -68,6 +68,17 @@ export function AuthProvider({ children }) {
     return res;
   };
 
+  const completeGoogleLogin = useCallback(async (code) => {
+    const res = await authService.exchangeGoogleCode(code);
+    const newToken = res.token || res.data?.token;
+    const newCustomer = res.customer || res.data?.customer || res.data;
+    setToken(newToken);
+    setCustomer(newCustomer);
+    window.dispatchEvent(new Event('skincare:auth-login'));
+    showToast(`Welcome, ${newCustomer?.name || 'Valued Client'}!`, 'success');
+    return res;
+  }, [showToast]);
+
   const forgotPassword = async (data) => {
     const res = await authService.forgotPassword(data);
     return res;
@@ -110,6 +121,7 @@ export function AuthProvider({ children }) {
         isLoading,
         login,
         register,
+        completeGoogleLogin,
         forgotPassword,
         resetPassword,
         logout,

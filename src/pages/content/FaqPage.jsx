@@ -6,13 +6,10 @@ import {
   HelpCircle,
   Search,
   ChevronDown,
-  ChevronUp,
   Package,
   Sparkles,
   CreditCard,
   RotateCcw,
-  ShieldCheck,
-  ArrowRight,
   MessageSquare,
   Phone,
 } from 'lucide-react';

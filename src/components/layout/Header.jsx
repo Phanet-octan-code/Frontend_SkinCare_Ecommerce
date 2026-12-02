@@ -4,7 +4,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useCart } from '../../context/CartContext';
 import { useLanguage } from '../../i18n/LanguageContext';
 import { getLocalizedCategoryName } from '../../utils/categoryLocalization';
-import { getCustomerAvatar } from '../../utils/customerAvatar';
+import CustomerAvatar from '../auth/CustomerAvatar';
 import catalogService from '../../services/catalogService';
 import {
   Search,
@@ -97,7 +97,7 @@ export default function Header({ onOpenMobileMenu, onOpenSearch }) {
           setCategories(clean.slice(0, 8));
         }
       })
-      .catch(() => {});
+      .catch(() => { });
   }, []);
 
   const displayedCategories =
@@ -231,11 +231,10 @@ export default function Header({ onOpenMobileMenu, onOpenSearch }) {
                     <Link
                       to={item.path}
                       onClick={handleCloseDropdown}
-                      className={`relative py-1.5 flex items-center gap-1 text-xs lg:text-[13px] xl:text-sm font-medium tracking-normal transition-colors duration-150 whitespace-nowrap no-underline outline-none focus:outline-none focus-visible:outline-none ${
-                        item.isActive
-                          ? 'text-[#E0567A] font-semibold'
-                          : 'text-[#374151] hover:text-[#E0567A]'
-                      }`}
+                      className={`relative py-1.5 flex items-center gap-1 text-xs lg:text-[13px] xl:text-sm font-medium tracking-normal transition-colors duration-150 whitespace-nowrap no-underline outline-none focus:outline-none focus-visible:outline-none ${item.isActive
+                        ? 'text-[#E0567A] font-semibold'
+                        : 'text-[#374151] hover:text-[#E0567A]'
+                        }`}
                       aria-current={item.isActive ? 'page' : undefined}
                       aria-expanded={hasMenu ? isOpen : undefined}
                     >
@@ -244,9 +243,8 @@ export default function Header({ onOpenMobileMenu, onOpenSearch }) {
                       {hasMenu && (
                         <ChevronDown
                           size={13}
-                          className={`transition-transform duration-200 text-[#8C9388] group-hover:text-[#E0567A] ${
-                            isOpen ? 'rotate-180 text-[#E0567A]' : ''
-                          }`}
+                          className={`transition-transform duration-200 text-[#8C9388] group-hover:text-[#E0567A] ${isOpen ? 'rotate-180 text-[#E0567A]' : ''
+                            }`}
                         />
                       )}
 
@@ -324,11 +322,10 @@ export default function Header({ onOpenMobileMenu, onOpenSearch }) {
             >
               <form
                 onSubmit={handleSearchSubmit}
-                className={`flex items-center rounded-full border bg-white transition-all duration-300 ease-in-out ${
-                  isSearchExpanded
-                    ? 'w-56 sm:w-64 md:w-72 lg:w-72 h-9 lg:h-10 px-3.5 border-[#71856B] shadow-sm ring-2 ring-[#71856B]/15'
-                    : 'w-9 h-9 lg:w-10 lg:h-10 p-0 justify-center border-[#ECE8DE] hover:border-[#71856B] hover:bg-white cursor-pointer'
-                }`}
+                className={`flex items-center rounded-full border bg-white transition-all duration-300 ease-in-out ${isSearchExpanded
+                  ? 'w-56 sm:w-64 md:w-72 lg:w-72 h-9 lg:h-10 px-3.5 border-[#71856B] shadow-sm ring-2 ring-[#71856B]/15'
+                  : 'w-9 h-9 lg:w-10 lg:h-10 p-0 justify-center border-[#ECE8DE] hover:border-[#71856B] hover:bg-white cursor-pointer'
+                  }`}
                 onClick={() => {
                   if (!isSearchExpanded) {
                     setIsSearchExpanded(true);
@@ -338,9 +335,8 @@ export default function Header({ onOpenMobileMenu, onOpenSearch }) {
               >
                 <button
                   type={isSearchExpanded ? 'submit' : 'button'}
-                  className={`flex items-center justify-center shrink-0 text-[#1F2520] hover:text-[#71856B] transition-colors cursor-pointer ${
-                    isSearchExpanded ? 'w-5 h-5 text-[#71856B]' : 'w-full h-full'
-                  }`}
+                  className={`flex items-center justify-center shrink-0 text-[#1F2520] hover:text-[#71856B] transition-colors cursor-pointer ${isSearchExpanded ? 'w-5 h-5 text-[#71856B]' : 'w-full h-full'
+                    }`}
                   aria-label="Search"
                 >
                   <Search size={16} />
@@ -413,54 +409,35 @@ export default function Header({ onOpenMobileMenu, onOpenSearch }) {
             {/* User Account Menu / Sign In */}
             {isAuthenticated ? (
               <div className="relative">
-                {(() => {
-                  const avatarSrc = getCustomerAvatar(customer);
-                  return (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => setIsUserMenuOpen(!isUserMenuOpen)}
-                        className="inline-flex items-center justify-center sm:justify-start gap-1.5 h-8 sm:h-9 lg:h-10 w-8 sm:w-auto p-0 sm:pl-1.5 sm:pr-3.5 rounded-full bg-white border border-[#ECE8DE] hover:border-[#71856B]/60 text-xs font-medium text-[#1F2520] cursor-pointer shadow-2xs hover:shadow-xs transition-colors"
-                        aria-label="User Account"
-                      >
-                        <div className="w-7 h-7 sm:w-7 sm:h-7 rounded-full overflow-hidden bg-[#EEF2EB] text-[#4A5D45] flex items-center justify-center font-bold text-[11px] shrink-0 border border-[#71856B]/20">
-                          {avatarSrc ? (
-                            <img
-                              src={avatarSrc}
-                              alt={customer?.name || 'User'}
-                              className="w-full h-full object-cover"
-                            />
-                          ) : (
-                            customer?.name ? customer.name.charAt(0).toUpperCase() : 'U'
-                          )}
-                        </div>
-                        <span className="hidden sm:inline max-w-[85px] truncate font-medium">
-                          {customer?.name?.split(' ')[0] || 'Account'}
-                        </span>
-                        <ChevronDown size={12} className="hidden sm:inline text-[#8C9388]" />
-                      </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setIsUserMenuOpen(!isUserMenuOpen)}
+                    className="inline-flex items-center justify-center sm:justify-start gap-1.5 h-8 sm:h-9 lg:h-10 w-8 sm:w-auto p-0 sm:pl-1.5 sm:pr-3.5 rounded-full bg-white border border-[#ECE8DE] hover:border-[#71856B]/60 text-xs font-medium text-[#1F2520] cursor-pointer shadow-2xs hover:shadow-xs transition-colors"
+                    aria-label="User Account"
+                  >
+                    <div className="w-7 h-7 sm:w-7 sm:h-7 rounded-full overflow-hidden bg-[#EEF2EB] text-[#4A5D45] flex items-center justify-center font-bold text-[11px] shrink-0 border border-[#71856B]/20">
+                      <CustomerAvatar customer={customer} />
+                    </div>
+                    <span className="hidden sm:inline max-w-[85px] truncate font-medium">
+                      {customer?.name?.split(' ')[0] || 'Account'}
+                    </span>
+                    <ChevronDown size={12} className="hidden sm:inline text-[#8C9388]" />
+                  </button>
 
-                      {isUserMenuOpen && (
-                        <>
-                          <div
-                            onClick={() => setIsUserMenuOpen(false)}
-                            className="fixed inset-0 z-[1030]"
-                          />
-                          <div className="absolute right-0 top-[120%] w-60 bg-white rounded-2xl shadow-xl border border-[#ECE8DE] p-2 z-[1040] flex flex-col animate-[fadeIn_0.15s_ease-out]">
-                            {/* Member Identity Header with Avatar */}
-                            <div className="flex items-center gap-2.5 px-3 py-2.5 border-b border-[#ECE8DE] mb-1.5 bg-[#FAF9F5]/70 rounded-xl">
-                              <div className="w-9 h-9 rounded-full overflow-hidden bg-[#EEF2EB] text-[#4A5D45] border border-[#71856B]/25 flex items-center justify-center font-bold text-xs shrink-0 shadow-2xs">
-                                {avatarSrc ? (
-                                  <img
-                                    src={avatarSrc}
-                                    alt={customer?.name || 'User'}
-                                    className="w-full h-full object-cover"
-                                  />
-                                ) : (
-                                  customer?.name ? customer.name.charAt(0).toUpperCase() : 'U'
-                                )}
-                              </div>
-                              <div className="min-w-0 flex-1">
+                  {isUserMenuOpen && (
+                    <>
+                      <div
+                        onClick={() => setIsUserMenuOpen(false)}
+                        className="fixed inset-0 z-[1030]"
+                      />
+                      <div className="absolute right-0 top-[120%] w-60 bg-white rounded-2xl shadow-xl border border-[#ECE8DE] p-2 z-[1040] flex flex-col animate-[fadeIn_0.15s_ease-out]">
+                        {/* Member Identity Header with Avatar */}
+                        <div className="flex items-center gap-2.5 px-3 py-2.5 border-b border-[#ECE8DE] mb-1.5 bg-[#FAF9F5]/70 rounded-xl">
+                          <div className="w-9 h-9 rounded-full overflow-hidden bg-[#EEF2EB] text-[#4A5D45] border border-[#71856B]/25 flex items-center justify-center font-bold text-xs shrink-0 shadow-2xs">
+                            <CustomerAvatar customer={customer} />
+                          </div>
+                          <div className="min-w-0 flex-1">
                                 <p className="text-xs font-semibold text-[#1F2520] truncate">
                                   {customer?.name}
                                 </p>
@@ -514,8 +491,6 @@ export default function Header({ onOpenMobileMenu, onOpenSearch }) {
                         </>
                       )}
                     </>
-                  );
-                })()}
               </div>
             ) : (
               <Link

@@ -1,8 +1,7 @@
 import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
-import { useTranslation } from '../i18n/LanguageContext';
 import Input from '../components/forms/Input';
 import Breadcrumbs from '../components/navigation/Breadcrumbs';
 import { Mail, ArrowLeft, KeyRound, CheckCircle2, ArrowRight } from 'lucide-react';
@@ -15,8 +14,6 @@ export default function ForgotPasswordPage() {
 
   const { forgotPassword } = useAuth();
   const { showToast } = useToast();
-  const { t } = useTranslation();
-  const navigate = useNavigate();
 
   const handleSubmit = async (e) => {
     e.preventDefault();

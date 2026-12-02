@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import orderService from '../../services/orderService';
-import { useCurrency } from '../../context/CurrencyContext';
 import { useToast } from '../../context/ToastContext';
 import { useTranslation } from '../../i18n/LanguageContext';
 import { formatDate, formatOrderStatus, formatPrice } from '../../utils/formatters';
@@ -20,14 +19,12 @@ import {
   ShieldCheck,
   CreditCard,
   MapPin,
-  ExternalLink,
   XCircle,
 } from 'lucide-react';
 
 export default function OrderDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { format } = useCurrency();
   const { showToast } = useToast();
   const { t } = useTranslation();
 

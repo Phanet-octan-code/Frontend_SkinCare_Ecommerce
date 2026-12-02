@@ -9,6 +9,116 @@ const CartContext = createContext(null);
 const STORAGE_KEY = 'skincare_guest_cart';
 const COUPON_STORAGE_KEY = 'skincare_applied_coupon';
 
+const roundMoney = (val) => Math.round((Number(val) + Number.EPSILON) * 100) / 100;
+
+function getCartItemKey(item) {
+  const isBundle = Boolean(item?.bundle_id || item?.is_bundle);
+  const id = isBundle ? item.bundle_id : (item.product_id || item.id);
+  return `${isBundle ? 'b' : 'p'}:${id}`;
+}
+
+function buildCartSignature(cartItems, couponCode = '') {
+  const itemsKey = (cartItems || [])
+    .map((item) => `${getCartItemKey(item)}:${Math.max(1, Number(item.qty) || 1)}`)
+    .join('|');
+  return `${itemsKey}::${(couponCode || '').trim().toUpperCase()}`;
+}
+
+/**
+ * Compute immediate synchronous pricing from cart items and the latest known server rates
+ * so quantity changes never briefly show stale previous-quantity totals.
+ */
+function calculateOptimisticSummary({ items, lastQuote, appliedCouponCode, customer, deliveryThreshold, standardShipping }) {
+  const quoteItemsMap = new Map();
+  if (Array.isArray(lastQuote?.items)) {
+    for (const qItem of lastQuote.items) {
+      quoteItemsMap.set(getCartItemKey(qItem), qItem);
+    }
+  }
+
+  let memberRate = Number(customer?.membership_discount_percentage ?? 0);
+  if (!memberRate && Number(lastQuote?.member_discount) > 0 && Number(lastQuote?.subtotal) > 0) {
+    const base = Math.max(0.01, Number(lastQuote.subtotal) - Number(lastQuote.promo_discount || 0));
+    memberRate = roundMoney((Number(lastQuote.member_discount) / base) * 100);
+  }
+
+  let subtotal = 0;
+  let promoDiscount = 0;
+  let memberDiscount = 0;
+
+  for (const item of items) {
+    const qty = Math.max(1, Number(item.qty) || 1);
+    const prevQuoted = quoteItemsMap.get(getCartItemKey(item));
+    const unitPrice = prevQuoted
+      ? Number(prevQuoted.unit_price)
+      : Number(item.product?.sale_price ?? item.product?.final_price ?? item.product?.price ?? 0);
+
+    const lineSubtotal = unitPrice * qty;
+    subtotal += lineSubtotal;
+
+    let perUnitPromo = 0;
+    if (prevQuoted && Number(prevQuoted.qty) > 0) {
+      perUnitPromo = Number(prevQuoted.promo_discount || 0) / Number(prevQuoted.qty);
+    } else if (
+      !item.bundle_id &&
+      !item.is_bundle &&
+      Number(item.product?.sale_price) > Number(item.product?.final_price)
+    ) {
+      perUnitPromo = Number(item.product.sale_price) - Number(item.product.final_price);
+    }
+
+    const linePromo = Math.min(lineSubtotal, perUnitPromo * qty);
+    const lineMember = memberRate > 0 ? (lineSubtotal - linePromo) * (memberRate / 100) : 0;
+
+    promoDiscount += linePromo;
+    memberDiscount += lineMember;
+  }
+
+  subtotal = roundMoney(subtotal);
+  promoDiscount = roundMoney(promoDiscount);
+  memberDiscount = roundMoney(memberDiscount);
+
+  let couponDiscount = 0;
+  const activeCoupon = lastQuote?.applied_coupon;
+  if (appliedCouponCode && activeCoupon) {
+    const couponVal = Number(activeCoupon.value ?? 0);
+    if (activeCoupon.type === 'percentage') {
+      couponDiscount = roundMoney(subtotal * (couponVal / 100));
+    } else if (activeCoupon.type === 'fixed') {
+      couponDiscount = roundMoney(Math.min(subtotal, couponVal));
+    }
+  }
+
+  const extraDiscounts = roundMoney(
+    Number(lastQuote?.referral_discount || 0) + Number(lastQuote?.loyalty_points_discount || 0)
+  );
+  const totalDiscount = roundMoney(promoDiscount + memberDiscount + couponDiscount + extraDiscounts);
+
+  const taxPercent = Number(lastQuote?.tax_percent ?? 5.0);
+  const netTaxable = Math.max(0, subtotal - totalDiscount);
+  const tax = roundMoney(netTaxable * (taxPercent / 100));
+
+  const threshold = Number(lastQuote?.free_shipping_threshold ?? deliveryThreshold ?? 50.0);
+  const stdFee = Number(lastQuote?.shipping_zone?.standard_fee ?? standardShipping ?? 3.0);
+  const isPlatinum = (customer?.membership_level || '').toLowerCase() === 'platinum';
+  const isFreeShipCoupon = Boolean(appliedCouponCode && activeCoupon?.type === 'shipping');
+  const isFreeShipping =
+    netTaxable === 0 || isPlatinum || isFreeShipCoupon || (threshold > 0 && netTaxable >= threshold);
+  const shippingFee = subtotal === 0 ? 0 : isFreeShipping ? 0 : stdFee;
+
+  return {
+    subtotal,
+    promoDiscount,
+    memberDiscount,
+    couponDiscount,
+    totalDiscount,
+    tax,
+    taxPercent,
+    shippingFee,
+    total: roundMoney(netTaxable + tax + shippingFee),
+  };
+}
+
 export function CartProvider({ children }) {
   const [items, setItems] = useState(() => {
     try {
@@ -27,15 +137,17 @@ export function CartProvider({ children }) {
     }
   });
 
-  const [serverQuote, setServerQuote] = useState(null);
+  const [serverQuoteState, setServerQuoteState] = useState({ signature: null, data: null });
+  const serverQuote = items.length > 0 ? serverQuoteState.data : null;
   const [isQuoteLoading, setIsQuoteLoading] = useState(false);
   const [quoteError, setQuoteError] = useState(null);
   const [isCartOpen, setIsCartOpen] = useState(false);
 
   const { showToast } = useToast();
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, customer } = useAuth();
   const { deliveryThreshold, standardShipping } = useCurrency();
   const quoteDebounceRef = useRef(null);
+  const quoteAbortRef = useRef(null);
 
   // Persist items to localStorage
   useEffect(() => {
@@ -59,24 +171,49 @@ export function CartProvider({ children }) {
     }
   }, [appliedCouponCode]);
 
-  // Authoritative real-time quote calculation with Laravel backend
+  // Authoritative real-time quote calculation with Laravel backend (with cancellation)
   const fetchAuthoritativeQuote = useCallback(
     async (itemsToQuote, couponToApply) => {
+      if (quoteAbortRef.current) {
+        quoteAbortRef.current.abort();
+        quoteAbortRef.current = null;
+      }
+
       if (!itemsToQuote || itemsToQuote.length === 0) {
-        setServerQuote(null);
+        setServerQuoteState({ signature: null, data: null });
         setQuoteError(null);
+        setIsQuoteLoading(false);
         return null;
       }
 
+      const controller = new AbortController();
+      quoteAbortRef.current = controller;
+      const targetSignature = buildCartSignature(itemsToQuote, couponToApply);
+
       setIsQuoteLoading(true);
       try {
-        const res = await cartService.getQuote(itemsToQuote, couponToApply || null);
+        const res = await cartService.getQuote(
+          itemsToQuote,
+          couponToApply || null,
+          0,
+          null,
+          null,
+          null,
+          null,
+          { signal: controller.signal }
+        );
+        if (controller.signal.aborted) {
+          return null;
+        }
         if (res?.success && res?.data) {
-          setServerQuote(res.data);
+          setServerQuoteState({ signature: targetSignature, data: res.data });
           setQuoteError(null);
           return res.data;
         }
       } catch (err) {
+        if (err?.code === 'ERR_CANCELED' || err?.name === 'CanceledError' || err?.name === 'AbortError') {
+          return null;
+        }
         const message = err.response?.data?.message || err.message || 'Could not validate cart quote.';
         setQuoteError(message);
         if (couponToApply) {
@@ -84,27 +221,33 @@ export function CartProvider({ children }) {
           showToast(message, 'warning');
         }
       } finally {
-        setIsQuoteLoading(false);
+        if (quoteAbortRef.current === controller) {
+          quoteAbortRef.current = null;
+          setIsQuoteLoading(false);
+        }
       }
+      return null;
     },
     [showToast]
   );
 
-  // Debounced quote synchronization when cart items or coupon change
+  // Fast debounced quote synchronization when cart items or coupon change
   useEffect(() => {
     if (quoteDebounceRef.current) {
       clearTimeout(quoteDebounceRef.current);
     }
 
     if (items.length === 0) {
-      setServerQuote(null);
-      setQuoteError(null);
+      if (quoteAbortRef.current) {
+        quoteAbortRef.current.abort();
+        quoteAbortRef.current = null;
+      }
       return;
     }
 
     quoteDebounceRef.current = setTimeout(() => {
       fetchAuthoritativeQuote(items, appliedCouponCode);
-    }, 250);
+    }, 100);
 
     return () => {
       if (quoteDebounceRef.current) {
@@ -112,6 +255,14 @@ export function CartProvider({ children }) {
       }
     };
   }, [items, appliedCouponCode, fetchAuthoritativeQuote]);
+
+  useEffect(() => {
+    return () => {
+      if (quoteAbortRef.current) {
+        quoteAbortRef.current.abort();
+      }
+    };
+  }, []);
 
   // Merge guest cart to server cart upon login
   useEffect(() => {
@@ -264,9 +415,13 @@ export function CartProvider({ children }) {
   );
 
   const clearCart = useCallback(() => {
+    if (quoteAbortRef.current) {
+      quoteAbortRef.current.abort();
+      quoteAbortRef.current = null;
+    }
     setItems([]);
     setAppliedCouponCode('');
-    setServerQuote(null);
+    setServerQuoteState({ signature: null, data: null });
     try {
       localStorage.removeItem(STORAGE_KEY);
       localStorage.removeItem(COUPON_STORAGE_KEY);
@@ -283,23 +438,41 @@ export function CartProvider({ children }) {
         return false;
       }
 
+      if (quoteAbortRef.current) {
+        quoteAbortRef.current.abort();
+      }
+      const controller = new AbortController();
+      quoteAbortRef.current = controller;
+      const targetSignature = buildCartSignature(items, cleanCode);
+
       setIsQuoteLoading(true);
       try {
-        const quote = await cartService.getQuote(items, cleanCode);
+        const quote = await cartService.getQuote(items, cleanCode, 0, null, null, null, null, {
+          signal: controller.signal,
+        });
+        if (controller.signal.aborted) {
+          return false;
+        }
         if (quote?.success && quote?.data) {
-          setServerQuote(quote.data);
+          setServerQuoteState({ signature: targetSignature, data: quote.data });
           setAppliedCouponCode(cleanCode);
           setQuoteError(null);
           showToast(`Coupon "${cleanCode}" applied successfully!`, 'success');
           return true;
         }
       } catch (err) {
+        if (err?.code === 'ERR_CANCELED' || err?.name === 'CanceledError' || err?.name === 'AbortError') {
+          return false;
+        }
         const msg = err.response?.data?.message || `Coupon "${cleanCode}" is invalid or expired.`;
         showToast(msg, 'error');
         setQuoteError(msg);
         return false;
       } finally {
-        setIsQuoteLoading(false);
+        if (quoteAbortRef.current === controller) {
+          quoteAbortRef.current = null;
+          setIsQuoteLoading(false);
+        }
       }
     },
     [items, showToast]
@@ -312,59 +485,65 @@ export function CartProvider({ children }) {
     fetchAuthoritativeQuote(items, null);
   }, [items, fetchAuthoritativeQuote, showToast]);
 
-  // Dynamic summary computation (authoritative server quote prioritized)
+  // Dynamic summary computation: use authoritative server quote when synced to current cart,
+  // and immediately recompute optimistic totals on quantity changes to eliminate UI lag.
   const totalItemCount = useMemo(() => {
     return items.reduce((sum, item) => sum + item.qty, 0);
   }, [items]);
 
-  const subtotal = useMemo(() => {
-    if (serverQuote?.subtotal !== undefined) {
-      return Number(serverQuote.subtotal);
-    }
-    return items.reduce((sum, item) => {
-      const unitPrice = item.product?.final_price ?? item.product?.sale_price ?? item.product?.price ?? 0;
-      return sum + unitPrice * item.qty;
-    }, 0);
-  }, [items, serverQuote]);
+  const currentCartSignature = useMemo(
+    () => buildCartSignature(items, appliedCouponCode),
+    [items, appliedCouponCode]
+  );
 
-  const promoDiscount = useMemo(() => {
-    return Number(serverQuote?.promo_discount ?? 0);
-  }, [serverQuote]);
+  const isQuoteSynced = Boolean(serverQuote && serverQuoteState.signature === currentCartSignature);
 
-  const memberDiscount = useMemo(() => {
-    return Number(serverQuote?.member_discount ?? 0);
-  }, [serverQuote]);
+  const optimisticSummary = useMemo(
+    () =>
+      calculateOptimisticSummary({
+        items,
+        lastQuote: serverQuote,
+        appliedCouponCode,
+        customer,
+        deliveryThreshold,
+        standardShipping,
+      }),
+    [items, serverQuote, appliedCouponCode, customer, deliveryThreshold, standardShipping]
+  );
 
-  const couponDiscount = useMemo(() => {
-    return Number(serverQuote?.coupon_discount ?? 0);
-  }, [serverQuote]);
+  const subtotal = isQuoteSynced && serverQuote?.subtotal !== undefined
+    ? Number(serverQuote.subtotal)
+    : optimisticSummary.subtotal;
 
-  const totalDiscount = useMemo(() => {
-    return Number(serverQuote?.total_discount ?? promoDiscount + memberDiscount + couponDiscount);
-  }, [serverQuote, promoDiscount, memberDiscount, couponDiscount]);
+  const promoDiscount = isQuoteSynced && serverQuote?.promo_discount !== undefined
+    ? Number(serverQuote.promo_discount)
+    : optimisticSummary.promoDiscount;
 
-  const tax = useMemo(() => {
-    return Number(serverQuote?.tax ?? 0);
-  }, [serverQuote]);
+  const memberDiscount = isQuoteSynced && serverQuote?.member_discount !== undefined
+    ? Number(serverQuote.member_discount)
+    : optimisticSummary.memberDiscount;
 
-  const taxPercent = useMemo(() => {
-    return Number(serverQuote?.tax_percent ?? 5.0);
-  }, [serverQuote]);
+  const couponDiscount = isQuoteSynced && serverQuote?.coupon_discount !== undefined
+    ? Number(serverQuote.coupon_discount)
+    : optimisticSummary.couponDiscount;
 
-  const shippingFee = useMemo(() => {
-    if (serverQuote?.shipping_fee !== undefined) {
-      return Number(serverQuote.shipping_fee);
-    }
-    if (subtotal === 0) return 0;
-    return subtotal >= deliveryThreshold ? 0 : standardShipping;
-  }, [serverQuote, subtotal, deliveryThreshold, standardShipping]);
+  const totalDiscount = isQuoteSynced && serverQuote?.total_discount !== undefined
+    ? Number(serverQuote.total_discount)
+    : optimisticSummary.totalDiscount;
 
-  const total = useMemo(() => {
-    if (serverQuote?.final_total !== undefined) {
-      return Number(serverQuote.final_total);
-    }
-    return Math.max(0, subtotal - totalDiscount) + tax + shippingFee;
-  }, [serverQuote, subtotal, totalDiscount, tax, shippingFee]);
+  const taxPercent = Number(serverQuote?.tax_percent ?? optimisticSummary.taxPercent);
+
+  const tax = isQuoteSynced && serverQuote?.tax !== undefined
+    ? Number(serverQuote.tax)
+    : optimisticSummary.tax;
+
+  const shippingFee = isQuoteSynced && serverQuote?.shipping_fee !== undefined
+    ? Number(serverQuote.shipping_fee)
+    : optimisticSummary.shippingFee;
+
+  const total = isQuoteSynced && serverQuote?.final_total !== undefined
+    ? Number(serverQuote.final_total)
+    : optimisticSummary.total;
 
   const freeShippingDifference = useMemo(() => {
     const threshold = serverQuote?.free_shipping_threshold ?? deliveryThreshold ?? 50.0;

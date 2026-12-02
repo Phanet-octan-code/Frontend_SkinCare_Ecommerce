@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Droplets, Sparkles, Beaker, Sun, ShieldCheck, Leaf, Heart, Eye } from 'lucide-react';
+import { ArrowRight, Droplets, Sparkles, Beaker, Sun, ShieldCheck, Leaf, Eye } from 'lucide-react';
 import { resolveImageUrl } from '../../utils/imageUrl';
 import { useLanguage } from '../../i18n/LanguageContext';
 import { getLocalizedCategoryName } from '../../utils/categoryLocalization';

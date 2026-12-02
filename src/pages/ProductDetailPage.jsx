@@ -12,7 +12,6 @@ import PriceDisplay from '../components/product/PriceDisplay';
 import RatingDisplay from '../components/product/RatingDisplay';
 import ProductBadge from '../components/product/ProductBadge';
 import ProductGallery from '../components/product/ProductGallery';
-import ProductCard from '../components/product/ProductCard';
 import ProductCarousel from '../components/product/ProductCarousel';
 import QuantitySelector from '../components/cart/QuantitySelector';
 import { DetailSkeleton } from '../components/feedback/LoadingSkeleton';
@@ -26,10 +25,7 @@ import {
   RotateCcw,
   CheckCircle2,
   Sparkles,
-  Layers,
   Clock,
-  ChevronDown,
-  ChevronUp,
   Star,
   Info,
 } from 'lucide-react';

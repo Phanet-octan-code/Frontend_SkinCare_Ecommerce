@@ -1,16 +1,16 @@
+import { getApiBaseUrl } from '../services/api';
+
 /**
  * Centralized Image URL Resolver for SkinCare E-Commerce
  * Handles:
  * 1. Backend API images (relative or full URLs from Render / Laravel)
  * 2. Local frontend public assets with correct Vite base path (GitHub Pages / repo subpaths)
- * 3. Rewriting localhost / 127.0.0.1 to production Render backend
+ * 3. Environment-aware host routing (localhost in local dev, Render in production)
  * 4. Fallback skincare imagery if missing or broken
  */
 
-const RAW_API_BASE = import.meta.env.VITE_API_BASE_URL || 'https://backend-skincare-ng5o.onrender.com/api/v1';
-
-// Backend host origin, e.g. "https://backend-skincare-ng5o.onrender.com"
-export const BACKEND_BASE_URL = RAW_API_BASE.replace(/\/api\/v1\/?$/, '').replace(/\/$/, '');
+// Active Backend host origin, e.g. "http://127.0.0.1:8000" or "https://backend-skincare-ng5o.onrender.com"
+export const BACKEND_BASE_URL = getApiBaseUrl().replace(/\/api\/v1\/?$/, '').replace(/\/$/, '');
 
 // Frontend base path, e.g. "/Frontend_SkinCare_Ecommerce/" on GitHub Pages or "/" in dev
 export const FRONTEND_BASE_URL = (import.meta.env.BASE_URL || '/').replace(/\/?$/, '/');
@@ -40,12 +40,24 @@ export function resolveImageUrl(path, fallback = DEFAULT_FALLBACK_IMAGE) {
 
   // 2. Full HTTP / HTTPS URLs
   if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
-    // If backend generated a localhost URL (e.g. APP_URL=http://localhost)
-    // rewrite it to the live backend URL so it works in deployed environments!
-    if (trimmed.includes('localhost') || trimmed.includes('127.0.0.1')) {
-      const pathname = trimmed.replace(/^https?:\/\/[^\/]+/, '');
-      return `${BACKEND_BASE_URL}${pathname.startsWith('/') ? '' : '/'}${pathname}`;
+    const isLocalBrowser = typeof window !== 'undefined' && (
+      window.location.hostname === 'localhost' ||
+      window.location.hostname === '127.0.0.1' ||
+      window.location.hostname.startsWith('192.168.')
+    );
+
+    // If running in local browser, rewrite backend-skincare-ng5o.onrender.com image URLs to local backend (since user uploaded locally)
+    if (isLocalBrowser && trimmed.includes('backend-skincare-ng5o.onrender.com/images/products/')) {
+      const pathname = trimmed.replace(/^https?:\/\/[^/]+/, '');
+      return `http://127.0.0.1:8000${pathname.startsWith('/') ? '' : '/'}${pathname}`;
     }
+
+    // If running in production browser (e.g. GitHub Pages), rewrite localhost image URLs to Render
+    if (!isLocalBrowser && (trimmed.includes('localhost') || trimmed.includes('127.0.0.1'))) {
+      const pathname = trimmed.replace(/^https?:\/\/[^/]+/, '');
+      return `https://backend-skincare-ng5o.onrender.com${pathname.startsWith('/') ? '' : '/'}${pathname}`;
+    }
+
     return trimmed;
   }
 
@@ -69,9 +81,10 @@ export function resolveImageUrl(path, fallback = DEFAULT_FALLBACK_IMAGE) {
 
 /**
  * Image error handler helper that gracefully cascades:
- * 1. If failed URL was from frontend base, try backend URL
- * 2. If failed URL was from backend, try frontend base
- * 3. Fall back to curated skincare fallback
+ * 1. If failed on Render, try local backend (user uploaded locally)
+ * 2. If failed on local backend, try Render
+ * 3. If failed on frontend path, try backend hero assets
+ * 4. Fall back to curated skincare fallback
  */
 export function handleImageError(e, fallback = DEFAULT_FALLBACK_IMAGE) {
   const currentSrc = e.currentTarget.src || '';
@@ -84,6 +97,24 @@ export function handleImageError(e, fallback = DEFAULT_FALLBACK_IMAGE) {
     e.currentTarget.onerror = null;
     e.currentTarget.src = SVG_FALLBACK_IMAGE;
     return;
+  }
+
+  // Cross-backend image fallback: If Render fails with 404, try local backend
+  if (currentSrc.includes('backend-skincare-ng5o.onrender.com/images/products/')) {
+    const localUrl = currentSrc.replace('https://backend-skincare-ng5o.onrender.com', 'http://127.0.0.1:8000');
+    if (currentSrc !== localUrl) {
+      e.currentTarget.src = localUrl;
+      return;
+    }
+  }
+
+  // Cross-backend image fallback: If local backend fails with 404, try Render
+  if (currentSrc.includes('127.0.0.1:8000/images/products/') || currentSrc.includes('localhost:8000/images/products/')) {
+    const renderUrl = currentSrc.replace(/http:\/\/(?:127\.0\.0\.1|localhost):8000/, 'https://backend-skincare-ng5o.onrender.com');
+    if (currentSrc !== renderUrl) {
+      e.currentTarget.src = renderUrl;
+      return;
+    }
   }
 
   // If failed on frontend path (e.g. /Frontend_SkinCare_Ecommerce/hero-skincare-set.jpg), try backend host

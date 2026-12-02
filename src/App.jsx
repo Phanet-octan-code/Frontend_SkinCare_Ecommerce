@@ -1,5 +1,18 @@
 import React, { lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+
+// TanStack Query Client with performance defaults
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      staleTime: 5 * 60 * 1000,
+      gcTime: 30 * 60 * 1000,
+      refetchOnWindowFocus: false,
+      retry: 1,
+    },
+  },
+});
 
 // Context Providers
 import { LanguageProvider } from './i18n/LanguageContext';
@@ -11,6 +24,7 @@ import { CartProvider } from './context/CartContext';
 // Layout & Guards
 import AppLayout from './components/layout/AppLayout';
 import ProtectedRoute from './components/layout/ProtectedRoute';
+import ErrorBoundary from './components/feedback/ErrorBoundary';
 
 // Public Storefront (HomePage statically imported for fastest First Contentful Paint)
 import HomePage from './pages/HomePage';
@@ -24,6 +38,7 @@ const CheckoutPage = lazy(() => import('./pages/CheckoutPage'));
 const OrderSuccessPage = lazy(() => import('./pages/OrderSuccessPage'));
 const OrderTrackingPage = lazy(() => import('./pages/OrderTrackingPage'));
 const AuthPage = lazy(() => import('./pages/AuthPage'));
+const GoogleCallbackPage = lazy(() => import('./pages/GoogleCallbackPage'));
 const ForgotPasswordPage = lazy(() => import('./pages/ForgotPasswordPage'));
 const ResetPasswordPage = lazy(() => import('./pages/ResetPasswordPage'));
 
@@ -66,15 +81,17 @@ function RouteLoader() {
 
 export default function App() {
   return (
-    <BrowserRouter basename={import.meta.env.BASE_URL}>
-      <LanguageProvider>
-        <ToastProvider>
-          <CurrencyProvider>
-            <AuthProvider>
-              <CartProvider>
-                <Suspense fallback={<RouteLoader />}>
-                  <Routes>
-                    <Route element={<AppLayout />}>
+    <QueryClientProvider client={queryClient}>
+      <BrowserRouter basename={import.meta.env.BASE_URL}>
+        <LanguageProvider>
+          <ToastProvider>
+            <CurrencyProvider>
+              <AuthProvider>
+                <CartProvider>
+                  <ErrorBoundary>
+                    <Suspense fallback={<RouteLoader />}>
+                      <Routes>
+                      <Route element={<AppLayout />}>
                       {/* Public Storefront Routes */}
                       <Route path="/" element={<HomePage />} />
                       <Route path="/shop" element={<ShopPage />} />
@@ -107,6 +124,7 @@ export default function App() {
                   {/* Customer Authentication Routes */}
                   <Route path="/login" element={<AuthPage initialMode="login" />} />
                   <Route path="/register" element={<AuthPage initialMode="register" />} />
+                  <Route path="/auth/google/callback" element={<GoogleCallbackPage />} />
                   <Route path="/forgot-password" element={<ForgotPasswordPage />} />
                   <Route path="/reset-password" element={<ResetPasswordPage />} />
 
@@ -178,11 +196,13 @@ export default function App() {
                 </Route>
               </Routes>
             </Suspense>
-          </CartProvider>
-          </AuthProvider>
+          </ErrorBoundary>
+        </CartProvider>
+      </AuthProvider>
         </CurrencyProvider>
       </ToastProvider>
     </LanguageProvider>
   </BrowserRouter>
+</QueryClientProvider>
   );
 }

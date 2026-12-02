@@ -5,8 +5,10 @@
 
 @theme {
   --breakpoint-xs: 375px;
-  --font-serif: 'Playfair Display', Georgia, Cambria, serif;
-  --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-fredoka: 'Fredoka', system-ui, -apple-system, sans-serif;
+  --font-serif: 'Fredoka', 'Outfit', 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-sans: 'Fredoka', 'Plus Jakarta Sans', 'Outfit', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-display: 'Fredoka', 'Outfit', 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   
   --color-primary: #71856B;
   --color-primary-hover: #596D54;
@@ -31,7 +33,7 @@
 body {
   background-color: #FAF9F5;
   color: #1F2520;
-  font-family: var(--font-sans);
+  font-family: 'Fredoka', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
@@ -49,9 +51,11 @@ html[lang="km"] textarea {
   font-family: 'Battambang', var(--font-khmer), sans-serif !important;
   line-height: 1.68;
 }
-html[lang="km"] .font-serif:not(.brand-logo-title):not(.brand-italic),
-html[lang="km"] .font-sans:not(.brand-logo-tagline),
-html[lang="km"] h1:not(.brand-logo-title),
+html[lang="km"] .font-serif,
+html[lang="km"] .font-sans,
+html[lang="km"] .font-display,
+html[lang="km"] .font-fredoka,
+html[lang="km"] h1,
 html[lang="km"] h2,
 html[lang="km"] h3,
 html[lang="km"] h4,
@@ -73,9 +77,11 @@ html[lang="zh"] textarea {
   font-family: var(--font-chinese) !important;
   line-height: 1.58;
 }
-html[lang="zh"] .font-serif:not(.brand-logo-title):not(.brand-italic),
-html[lang="zh"] .font-sans:not(.brand-logo-tagline),
-html[lang="zh"] h1:not(.brand-logo-title),
+html[lang="zh"] .font-serif,
+html[lang="zh"] .font-sans,
+html[lang="zh"] .font-display,
+html[lang="zh"] .font-fredoka,
+html[lang="zh"] h1,
 html[lang="zh"] h2,
 html[lang="zh"] h3,
 html[lang="zh"] h4,
@@ -85,52 +91,90 @@ html[lang="zh"] h6 {
   letter-spacing: 0.02em !important;
 }
 
-html[lang="en"] {
-  font-family: var(--font-sans);
-}
-html[lang="en"] body {
-  font-family: var(--font-sans);
-}
-html[lang="en"] .font-serif {
-  font-family: var(--font-serif) !important;
-}
-html[lang="en"] .font-sans {
-  font-family: var(--font-sans) !important;
+/* ─── ENFORCE FREDOKA FOR ALL ENGLISH & DEFAULT PAGES ─── */
+html:not([lang="km"]):not([lang="zh"]),
+html:not([lang="km"]):not([lang="zh"]) body,
+html:not([lang="km"]):not([lang="zh"]) input,
+html:not([lang="km"]):not([lang="zh"]) button,
+html:not([lang="km"]):not([lang="zh"]) select,
+html:not([lang="km"]):not([lang="zh"]) textarea,
+html:not([lang="km"]):not([lang="zh"]) h1,
+html:not([lang="km"]):not([lang="zh"]) h2,
+html:not([lang="km"]):not([lang="zh"]) h3,
+html:not([lang="km"]):not([lang="zh"]) h4,
+html:not([lang="km"]):not([lang="zh"]) h5,
+html:not([lang="km"]):not([lang="zh"]) h6,
+html:not([lang="km"]):not([lang="zh"]) p,
+html:not([lang="km"]):not([lang="zh"]) span,
+html:not([lang="km"]):not([lang="zh"]) a,
+html:not([lang="km"]):not([lang="zh"]) label,
+html:not([lang="km"]):not([lang="zh"]) .font-serif,
+html:not([lang="km"]):not([lang="zh"]) .font-sans,
+html:not([lang="km"]):not([lang="zh"]) .font-display,
+html:not([lang="km"]):not([lang="zh"]) .font-fredoka,
+html[lang="en"],
+html[lang="en"] body,
+html[lang="en"] input,
+html[lang="en"] button,
+html[lang="en"] select,
+html[lang="en"] textarea,
+html[lang="en"] h1,
+html[lang="en"] h2,
+html[lang="en"] h3,
+html[lang="en"] h4,
+html[lang="en"] h5,
+html[lang="en"] h6,
+html[lang="en"] p,
+html[lang="en"] span,
+html[lang="en"] a,
+html[lang="en"] label,
+html[lang="en"] .font-serif,
+html[lang="en"] .font-sans,
+html[lang="en"] .font-display,
+html[lang="en"] .font-fredoka {
+  font-family: 'Fredoka', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif !important;
 }
 
-/* ─── PROTECTED BRAND LOGO & TRADEMARK IDENTITY (ALWAYS ORIGINAL ENGLISH LUXURY STYLING) ─── */
+/* ─── BRAND LOGO & TRADEMARK IDENTITY ─── */
 .brand-logo-title,
 .brand-logo-title *,
+html[lang="en"] .brand-logo-title,
+html[lang="en"] .brand-logo-title *,
 html[lang="km"] .brand-logo-title,
 html[lang="km"] .brand-logo-title *,
 html[lang="zh"] .brand-logo-title,
 html[lang="zh"] .brand-logo-title * {
-  font-family: 'Playfair Display', Georgia, Cambria, serif !important;
-  font-weight: 400 !important;
+  font-family: 'Fredoka', 'Playfair Display', Georgia, serif !important;
+  font-weight: 500 !important;
   letter-spacing: 0.02em !important;
 }
 
 .brand-logo-title .brand-italic,
+html[lang="en"] .brand-logo-title .brand-italic,
 html[lang="km"] .brand-logo-title .brand-italic,
 html[lang="zh"] .brand-logo-title .brand-italic {
-  font-family: 'Playfair Display', Georgia, Cambria, serif !important;
-  font-style: italic !important;
-  font-weight: 400 !important;
+  font-family: 'Fredoka', 'Playfair Display', Georgia, serif !important;
+  font-style: normal !important;
+  font-weight: 500 !important;
   color: #71856B !important;
 }
 
 .brand-logo-tagline,
+html[lang="en"] .brand-logo-tagline,
 html[lang="km"] .brand-logo-tagline,
 html[lang="zh"] .brand-logo-tagline {
-  font-family: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif !important;
+  font-family: 'Fredoka', system-ui, sans-serif !important;
   letter-spacing: 0.16em !important;
   text-transform: uppercase !important;
   font-weight: 500 !important;
 }
 
 /* ─── GLOBAL UTILITIES & TYPOGRAPHY ─── */
-.font-serif {
-  font-family: var(--font-serif);
+.font-serif,
+.font-display,
+.font-fredoka {
+  font-family: 'Fredoka', var(--font-display), sans-serif;
+  text-rendering: optimizeLegibility;
 }
 
 .font-sans {

@@ -1,7 +1,4 @@
 import React from 'react';
-import { Link } from 'react-router-dom';
-import { ChevronRight } from 'lucide-react';
-import { useTranslation } from '../../i18n/LanguageContext';
 
 /**
  * Reusable Breadcrumbs Component

@@ -3,11 +3,49 @@ import axios from 'axios';
 /**
  * Centralized Axios instance for SkinCare E-Commerce
  */
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'https://backend-skincare-ng5o.onrender.com/api/v1';
+export const getApiBaseUrl = () => {
+  if (typeof window !== 'undefined') {
+    const host = window.location.hostname;
+    const isLocal =
+      host === 'localhost' ||
+      host === '127.0.0.1' ||
+      host === '::1' ||
+      host.startsWith('192.168.') ||
+      host.startsWith('10.') ||
+      host.endsWith('.local');
+
+    if (isLocal) {
+      return import.meta.env.VITE_LOCAL_API_BASE_URL || import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000/api/v1';
+    }
+  }
+  return import.meta.env.VITE_PROD_API_BASE_URL || 'https://backend-skincare-ng5o.onrender.com/api/v1';
+};
+
+export const API_BASE_URL = getApiBaseUrl();
+
+/**
+ * Returns the backend origin (without /api/v1 suffix), e.g. http://127.0.0.1:8000
+ */
+export const getBackendOrigin = () => API_BASE_URL.replace(/\/api\/v1\/?$/, '').replace(/\/$/, '');
+
+/**
+ * Returns the canonical backend origin used for Google OAuth browser redirects
+ * so localhost vs 127.0.0.1 session cookies match GOOGLE_REDIRECT_URI.
+ */
+export const getGoogleAuthOrigin = () => {
+  if (import.meta.env.VITE_GOOGLE_AUTH_ORIGIN) {
+    return import.meta.env.VITE_GOOGLE_AUTH_ORIGIN.replace(/\/$/, '');
+  }
+  const origin = getBackendOrigin();
+  if (typeof window !== 'undefined' && /^http:\/\/127\.0\.0\.1(:\d+)?$/i.test(origin)) {
+    return origin.replace('127.0.0.1', 'localhost');
+  }
+  return origin;
+};
 
 export const apiClient = axios.create({
   baseURL: API_BASE_URL,
-  timeout: 60000, // 60s to accommodate cloud hosting cold starts
+  timeout: 12000, // 12s timeout to avoid prolonged skeleton locking
   headers: {
     'Accept': 'application/json',
     'Content-Type': 'application/json',
@@ -47,10 +85,16 @@ apiClient.interceptors.response.use(
     // Automatic retry up to 2 times for idempotent GET requests on transient network/timeout error (handles Render cold start wakeup)
     const isNetworkOrTimeout = (!error.response && error.request) || error.code === 'ECONNABORTED' || (error.message && error.message.includes('Network Error'));
     const isColdStartGateway = error.response && (error.response.status === 502 || error.response.status === 503 || error.response.status === 504);
-    
+
     if (config && (config.method || 'get').toLowerCase() === 'get' && (config._retryCount || 0) < 2 && (isNetworkOrTimeout || isColdStartGateway)) {
       config._retryCount = (config._retryCount || 0) + 1;
-      await new Promise((resolve) => setTimeout(resolve, 2000));
+
+      // Failover between local and live cloud backend if connection failed
+      if (isNetworkOrTimeout && (!config.baseURL || config.baseURL.includes('127.0.0.1') || config.baseURL.includes('localhost'))) {
+        config.baseURL = 'https://backend-skincare-ng5o.onrender.com/api/v1';
+      }
+
+      await new Promise((resolve) => setTimeout(resolve, 1500));
       try {
         return await apiClient(config);
       } catch (retryError) {

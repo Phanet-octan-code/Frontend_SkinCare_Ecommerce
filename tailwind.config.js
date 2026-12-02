@@ -33,6 +33,8 @@ export default {
       fontFamily: {
         serif: 'var(--font-serif)',
         sans: 'var(--font-sans)',
+        display: 'var(--font-display)',
+        fredoka: 'var(--font-fredoka)',
       },
     },
   },

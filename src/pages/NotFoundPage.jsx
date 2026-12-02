@@ -1,10 +1,8 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Leaf, Sparkles, Compass } from 'lucide-react';
-import { useTranslation } from '../i18n/LanguageContext';
+import { ArrowRight, Compass } from 'lucide-react';
 
 export default function NotFoundPage() {
-  const { t } = useTranslation();
 
   return (
     <div className="bg-[#FAF9F5] min-h-[75vh] flex items-center justify-center py-16 sm:py-24 px-4">

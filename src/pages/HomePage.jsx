@@ -2,42 +2,30 @@ import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react'
 import { Link } from 'react-router-dom';
 import catalogService from '../services/catalogService';
 import storeService from '../services/storeService';
-import { useCurrency } from '../context/CurrencyContext';
 import { useToast } from '../context/ToastContext';
 import { useTranslation } from '../i18n/LanguageContext';
-import ProductGrid from '../components/product/ProductGrid';
-import ProductCarousel from '../components/product/ProductCarousel';
 import CategoryCard from '../components/product/CategoryCard';
 import ProductCard from '../components/product/ProductCard';
 import { ProductGridSkeleton } from '../components/feedback/LoadingSkeleton';
-import ErrorState from '../components/feedback/ErrorState';
-import { resolveImageUrl, handleImageError } from '../utils/imageUrl';
+import { handleImageError } from '../utils/imageUrl';
 import heroCampaignImg from '../assets/hero/hero-campaign.jpg';
 import heroSlide3 from '../assets/hero/hero-products-showcase.jpg';
 import {
   ArrowRight,
   ChevronLeft,
   ChevronRight,
-  ShieldCheck,
-  Heart,
   Truck,
-  Lock,
-  Headphones,
   CheckCircle2,
   X,
   Mail,
-  Star,
   Beaker,
   Award,
   Leaf,
-  Tag,
-  Percent,
-  Clock,
-  Compass,
+  Droplets,
+  Sparkles,
 } from 'lucide-react';
 
 export default function HomePage() {
-  const { format, deliveryThreshold } = useCurrency();
   const { showToast } = useToast();
   const { t } = useTranslation();
 
@@ -47,7 +35,6 @@ export default function HomePage() {
   const cachedCategories = catalogService.getInitialCategories();
   const cachedPromotions = catalogService.getInitialPromotions();
   const cachedProducts = catalogService.getInitialProducts({ per_page: 12 });
-  const cachedSettings = storeService.getInitialSettings();
 
   const [bestsellers, setBestsellers] = useState(() => (Array.isArray(cachedBestsellers?.data) ? cachedBestsellers.data : []));
   const [newArrivals, setNewArrivals] = useState(() => (Array.isArray(cachedNewArrivals?.data) ? cachedNewArrivals.data : []));
@@ -60,107 +47,91 @@ export default function HomePage() {
     return [];
   });
   const [catalogProducts, setCatalogProducts] = useState(() => (Array.isArray(cachedProducts?.data) ? cachedProducts.data : []));
-  const [storeSettings, setStoreSettings] = useState(() => cachedSettings?.data || null);
-
-  const [loading, setLoading] = useState(() => {
-    return bestsellers.length === 0 && newArrivals.length === 0 && catalogProducts.length === 0;
-  });
-  const [error, setError] = useState(null);
+  const [loadingBestsellers, setLoadingBestsellers] = useState(() => !cachedBestsellers?.data?.length && !cachedProducts?.data?.length);
+  const [loadingNewArrivals, setLoadingNewArrivals] = useState(() => !cachedNewArrivals?.data?.length && !cachedProducts?.data?.length);
 
   // Newsletter state
   const [newsletterEmail, setNewsletterEmail] = useState('');
   const [newsletterStatus, setNewsletterStatus] = useState(null); // 'success' | 'error' | null
   const [newsletterMessage, setNewsletterMessage] = useState('');
 
-  // Load all homepage data from live Laravel APIs
-  const loadData = useCallback(async () => {
-    if (bestsellers.length === 0 && newArrivals.length === 0) {
-      setLoading(true);
-    }
-    setError(null);
+  // Load all homepage data progressively from live Laravel APIs without blocking UI
+  const loadData = useCallback(() => {
 
-    try {
-      const [
-        bootstrapResult,
-        bestsellerResult,
-        newArrivalResult,
-        catalogResult,
-      ] = await Promise.allSettled([
-        storeService.getBootstrap(),
-        catalogService.getBestsellers(10),
-        catalogService.getNewArrivals(10),
-        catalogService.getProducts({ per_page: 12 }),
-      ]);
+    // 1. Fetch bestsellers fast & hydrate immediately (independent stream)
+    catalogService.getBestsellers(10)
+      .then((res) => {
+        if (Array.isArray(res?.data) && res.data.length > 0) {
+          setBestsellers(res.data);
+        }
+      })
+      .catch((err) => {
+        console.warn('Bestsellers load failed:', err?.message);
+      })
+      .finally(() => {
+        setLoadingBestsellers(false);
+      });
 
-      // 1. Process Bootstrap (Settings, Categories, Promotions in 1 fast round-trip)
-      if (bootstrapResult.status === 'fulfilled' && bootstrapResult.value?.data) {
-        const bData = bootstrapResult.value.data;
-        if (Array.isArray(bData.categories)) {
-          setCategories(bData.categories);
+    // 2. Fetch new arrivals fast & hydrate immediately (independent stream)
+    catalogService.getNewArrivals(10)
+      .then((res) => {
+        if (Array.isArray(res?.data) && res.data.length > 0) {
+          setNewArrivals(res.data);
         }
-        if (Array.isArray(bData.promotions)) {
-          const now = new Date();
-          const activePromos = bData.promotions.filter((p) => {
-            if (!p.end_date) return true;
-            return new Date(p.end_date) >= now;
-          });
-          setPromotions(activePromos);
+      })
+      .catch((err) => {
+        console.warn('New arrivals load failed:', err?.message);
+      })
+      .finally(() => {
+        setLoadingNewArrivals(false);
+      });
+
+    // 3. Fetch general catalog products & fill gaps if needed
+    catalogService.getProducts({ per_page: 12 })
+      .then((res) => {
+        if (Array.isArray(res?.data) && res.data.length > 0) {
+          setCatalogProducts(res.data);
+          setBestsellers((prev) => (prev.length > 0 ? prev : res.data.slice(0, 8)));
+          setNewArrivals((prev) => (prev.length > 0 ? prev : res.data.slice(0, 8)));
         }
-        if (bData.settings) {
-          setStoreSettings(bData.settings);
+      })
+      .catch((err) => {
+        console.warn('Catalog load failed:', err?.message);
+      })
+      .finally(() => {
+        setLoadingBestsellers(false);
+        setLoadingNewArrivals(false);
+      });
+
+    // 4. Fetch bootstrap (settings, categories, promotions) in parallel
+    storeService.getBootstrap()
+      .then((res) => {
+        if (res?.data) {
+          const bData = res.data;
+          if (Array.isArray(bData.categories) && bData.categories.length > 0) {
+            setCategories(bData.categories);
+          }
+          if (Array.isArray(bData.promotions)) {
+            const now = new Date();
+            const activePromos = bData.promotions.filter((p) => !p.end_date || new Date(p.end_date) >= now);
+            setPromotions(activePromos);
+          }
+          if (Array.isArray(bData.bestsellers) && bData.bestsellers.length > 0) {
+            setBestsellers(bData.bestsellers);
+            setLoadingBestsellers(false);
+          }
+          if (Array.isArray(bData.new_arrivals) && bData.new_arrivals.length > 0) {
+            setNewArrivals(bData.new_arrivals);
+            setLoadingNewArrivals(false);
+          }
         }
-      } else {
-        // Resilient fallback if bootstrap endpoint is unreachable
+      })
+      .catch(() => {
+        // Resilient fallback if bootstrap endpoint is slow or unreachable
         catalogService.getCategories().then((res) => res?.data && setCategories(res.data)).catch(() => {});
         catalogService.getPromotions().then((res) => res?.data && setPromotions(res.data)).catch(() => {});
-        storeService.getSettings().then((res) => res?.data && setStoreSettings(res.data)).catch(() => {});
-      }
-
-      if (bestsellerResult.status === 'fulfilled' && Array.isArray(bestsellerResult.value?.data)) {
-        setBestsellers(bestsellerResult.value.data);
-      }
-
-      if (newArrivalResult.status === 'fulfilled' && Array.isArray(newArrivalResult.value?.data)) {
-        setNewArrivals(newArrivalResult.value.data);
-      }
-
-      if (catalogResult.status === 'fulfilled' && Array.isArray(catalogResult.value?.data)) {
-        setCatalogProducts(catalogResult.value.data);
-      }
-
-      const availableCatalog = (catalogResult.status === 'fulfilled' && Array.isArray(catalogResult.value?.data))
-        ? catalogResult.value.data
-        : catalogProducts;
-
-      if ((!bestsellerResult || bestsellerResult.status !== 'fulfilled' || !bestsellerResult.value?.data?.length) && availableCatalog.length > 0) {
-        setBestsellers((prev) => (prev.length > 0 ? prev : availableCatalog.slice(0, 8)));
-      }
-
-      if ((!newArrivalResult || newArrivalResult.status !== 'fulfilled' || !newArrivalResult.value?.data?.length) && availableCatalog.length > 0) {
-        setNewArrivals((prev) => (prev.length > 0 ? prev : availableCatalog.slice(0, 8)));
-      }
-
-      // Check if primary lists failed and we have no catalog data at all
-      if (
-        bestsellers.length === 0 &&
-        newArrivals.length === 0 &&
-        availableCatalog.length === 0 &&
-        bestsellerResult.status === 'rejected' &&
-        catalogResult.status === 'rejected'
-      ) {
-        setError('Could not connect to the dispensary catalog. Please check your connection.');
-      } else {
-        setError(null);
-      }
-    } catch (err) {
-      console.error('Homepage data loading error:', err);
-      if (bestsellers.length === 0 && newArrivals.length === 0 && catalogProducts.length === 0) {
-        setError(err.userMessage || 'Could not connect to the dispensary catalog.');
-      }
-    } finally {
-      setLoading(false);
-    }
-  }, [bestsellers.length, newArrivals.length]);
+      });
+  }, []);
 
   useEffect(() => {
     loadData();
@@ -216,6 +187,19 @@ export default function HomePage() {
     ];
     return defaults;
   }, [categories]);
+
+  // Real products loaded from live backend
+  const displayBestsellers = useMemo(() => {
+    if (Array.isArray(bestsellers) && bestsellers.length > 0) return bestsellers;
+    if (Array.isArray(catalogProducts) && catalogProducts.length > 0) return catalogProducts;
+    return [];
+  }, [bestsellers, catalogProducts]);
+
+  const displayNewArrivals = useMemo(() => {
+    if (Array.isArray(newArrivals) && newArrivals.length > 0) return newArrivals;
+    if (Array.isArray(catalogProducts) && catalogProducts.length > 0) return catalogProducts;
+    return [];
+  }, [newArrivals, catalogProducts]);
 
   // Category Carousel Horizontal Scroll State and Handlers
   const categoryScrollRef = useRef(null);
@@ -311,9 +295,37 @@ export default function HomePage() {
     setNewsletterEmail('');
   };
 
+  const heroRef = useRef(null);
+
+  const handleHeroMouseMove = useCallback((e) => {
+    if (!heroRef.current) return;
+    const rect = heroRef.current.getBoundingClientRect();
+    const x = (e.clientX - rect.left) / rect.width - 0.5;
+    const y = (e.clientY - rect.top) / rect.height - 0.5;
+    const clampedX = Math.max(-0.5, Math.min(0.5, x));
+    const clampedY = Math.max(-0.5, Math.min(0.5, y));
+
+    heroRef.current.style.setProperty('--mouse-x', clampedX.toFixed(4));
+    heroRef.current.style.setProperty('--mouse-y', clampedY.toFixed(4));
+    heroRef.current.style.setProperty('--rot-x', `${(clampedY * -14).toFixed(2)}deg`);
+    heroRef.current.style.setProperty('--rot-y', `${(clampedX * 16).toFixed(2)}deg`);
+    heroRef.current.style.setProperty('--rot-z', `${(clampedX * -2).toFixed(2)}deg`);
+  }, []);
+
+  const handleHeroMouseLeave = useCallback(() => {
+    if (!heroRef.current) return;
+    heroRef.current.style.setProperty('--mouse-x', '0');
+    heroRef.current.style.setProperty('--mouse-y', '0');
+    heroRef.current.style.setProperty('--rot-x', '0deg');
+    heroRef.current.style.setProperty('--rot-y', '0deg');
+    heroRef.current.style.setProperty('--rot-z', '0deg');
+  }, []);
+
   const heroData = useMemo(() => ({
+    badge: t('hero.badge') || '100% PURE ACTIVES • CLINICAL DISPENSARY',
     titlePart1: t('hero.title_part1') || 'Triple Active Hydration',
     titlePart2: t('hero.title_part2') || 'Pure Botanicals & Dermal Renewal',
+    subtitle: t('hero.subtitle') || 'A clinical master ritual featuring gentle pH 5.5 Cleanser, concentrated Hydrating Serum dropper, and deep moisture barrier cream formulated for 24-hour cellular replenishment.',
     ctaPrimary: t('hero.cta_primary') || 'Shop The Ritual',
     ctaSecondary: t('hero.cta_secondary') || 'Clinical Consultation',
     features: [
@@ -325,26 +337,51 @@ export default function HomePage() {
 
   return (
     <div className="bg-[#FAF9F5] text-[var(--color-text-main)]">
-      {/* ─── SECTION 3: HERO BANNER (CLEAN BOTANICAL & CLINICAL LUXURY) ─── */}
-      <section className="relative bg-[#FAF9F5] py-10 sm:py-14 md:py-18 lg:py-20 overflow-hidden">
+      {/* ─── SECTION 3: HERO BANNER (CLEAN BOTANICAL & CLINICAL LUXURY WITH 3D DEPTH) ─── */}
+      <section
+        ref={heroRef}
+        onMouseMove={handleHeroMouseMove}
+        onMouseLeave={handleHeroMouseLeave}
+        className="relative bg-[#FAF9F5] py-10 sm:py-14 md:py-18 lg:py-20 overflow-hidden select-none"
+      >
+        {/* Ambient Floating Atmospheric Glow Elements */}
+        <div className="absolute top-[-10%] left-[5%] w-96 h-96 rounded-full bg-emerald-200/20 blur-[100px] pointer-events-none" />
+        <div className="absolute bottom-[-10%] left-[30%] w-[500px] h-[500px] rounded-full bg-amber-100/30 blur-[120px] pointer-events-none" />
+        <div className="absolute top-[20%] right-[-5%] w-[600px] h-[600px] rounded-full bg-teal-100/25 blur-[130px] pointer-events-none" />
+
         <div className="container relative z-10">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 xl:gap-16 items-center justify-between">
-            {/* Left Column: 2-line Heading, Benefits, CTA Buttons */}
-            <div className="lg:col-span-7 xl:col-span-6 max-w-xl lg:max-w-2xl flex flex-col items-start text-left">
-              {/* Main Heading (2 Clean Lines: Line 1 Black Serif, Line 2 Italic Sage Green) */}
-              <h1 className="font-serif text-3xl sm:text-4xl md:text-[2.85rem] lg:text-[3.25rem] xl:text-[3.6rem] font-normal text-[#1F2520] leading-[1.14] tracking-[-0.02em] mb-5 sm:mb-6 transition-all duration-300">
-                <span className="block">{heroData.titlePart1}</span>
-                <span className="block italic font-serif text-[#546A50] mt-1 sm:mt-1.5">
+            {/* Left Column: Eyebrow, 2-line Heading, Subtitle, Benefits, CTA Buttons */}
+            <div className="lg:col-span-7 xl:col-span-6 max-w-xl lg:max-w-2xl flex flex-col items-start text-left hero-text-3d-depth">
+              {/* Luxury Clinical Eyebrow Badge with Living Active Pulse */}
+              <div className="inline-flex items-center gap-2.5 px-4 py-1.5 mb-4 sm:mb-5 rounded-full bg-white/85 backdrop-blur-md border border-[#71856B]/25 text-[#2E422C] text-[10px] sm:text-[11px] font-bold tracking-[0.16em] uppercase shadow-xs transition-transform duration-300 hover:scale-105 select-none">
+                <span className="relative flex h-2 w-2">
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#5ED4AC] opacity-75"></span>
+                  <span className="relative inline-flex rounded-full h-2 w-2 bg-[#388E3C]"></span>
+                </span>
+                <Leaf size={12} className="text-[#388E3C] shrink-0" />
+                <span>{heroData.badge}</span>
+              </div>
+
+              {/* Main Heading in Fredoka Font with 3D Depth & Vibrant Botanical Liquid Shimmer */}
+              <h1 className="font-fredoka font-semibold text-3xl sm:text-4xl md:text-[3.1rem] lg:text-[3.7rem] xl:text-[4.15rem] text-[#1F2520] leading-[1.08] tracking-[-0.01em] mb-4 sm:mb-5 filter drop-shadow-[0_2px_8px_rgba(31,37,32,0.06)]">
+                <span className="block transform transition-transform duration-300 hover:translate-x-1">{heroData.titlePart1}</span>
+                <span className="block font-medium tracking-normal animate-text-vibrant mt-1 sm:mt-2">
                   {heroData.titlePart2}
                 </span>
               </h1>
 
+              {/* Clean Luxury Editorial Description Subtitle */}
+              <p className="text-xs sm:text-sm md:text-[15px] text-[#556053] font-normal leading-relaxed max-w-xl mb-6 sm:mb-7">
+                {heroData.subtitle}
+              </p>
+
               {/* Key Benefits Pill Row */}
-              <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 mb-6 sm:mb-7">
+              <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 mb-7 sm:mb-8">
                 {heroData.features.map((feat, i) => (
                   <span
                     key={i}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-none bg-white text-[#3E4A3B] text-[11px] sm:text-xs font-semibold shadow-[0_2px_8px_rgba(31,37,32,0.06)] transition-transform duration-200 hover:-translate-y-0.5"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white text-[#3E4A3B] text-[11px] sm:text-xs font-semibold border border-[#ECE8DE] shadow-xs transition-all duration-300 hover:-translate-y-1 hover:shadow-md hover:border-[#71856B]/50 cursor-default"
                   >
                     <CheckCircle2 size={13} className="text-[#388E3C] shrink-0" />
                     <span>{feat}</span>
@@ -356,40 +393,74 @@ export default function HomePage() {
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3.5 sm:gap-4 w-full sm:w-auto mb-7 sm:mb-9">
                 <Link
                   to="/shop"
-                  className="inline-flex items-center justify-center gap-2.5 px-8 py-3.5 sm:py-4 rounded-none text-xs font-bold tracking-wider uppercase bg-[#1F2520] hover:bg-[#2C382D] text-white shadow-[0_10px_25px_rgba(31,37,32,0.25)] hover:shadow-[0_14px_30px_rgba(31,37,32,0.35)] transition-all duration-200 hover:-translate-y-0.5 active:scale-[0.98] cursor-pointer no-underline group"
-                  style={{ backgroundColor: '#1F2520', color: '#FFFFFF' }}
+                  className="hero-cta-ritual inline-flex items-center justify-center gap-2.5 px-8 py-3.5 sm:py-4 rounded-full text-xs font-bold tracking-wider uppercase no-underline group cursor-pointer"
                 >
                   <span>{heroData.ctaPrimary}</span>
-                  <ArrowRight size={14} className="transition-transform duration-200 group-hover:translate-x-1" />
+                  <ArrowRight size={14} className="transition-transform duration-300 group-hover:translate-x-1.5" />
                 </Link>
 
                 <Link
                   to="/about"
-                  className="inline-flex items-center justify-center gap-2 px-7 py-3.5 sm:py-4 rounded-none text-xs font-bold tracking-wider uppercase text-[#1F2520] bg-white hover:bg-[#FAF9F5] shadow-[0_4px_16px_rgba(31,37,32,0.07)] hover:shadow-[0_6px_20px_rgba(31,37,32,0.12)] transition-all duration-200 hover:-translate-y-0.5 active:scale-[0.98] cursor-pointer no-underline"
-                  style={{ backgroundColor: '#FFFFFF', color: '#1F2520' }}
+                  className="hero-cta-consult inline-flex items-center justify-center gap-2 px-7 py-3.5 sm:py-4 rounded-full text-xs font-bold tracking-wider uppercase no-underline cursor-pointer"
                 >
                   <span>{heroData.ctaSecondary}</span>
                 </Link>
               </div>
             </div>
 
-            {/* Right Column: Hero Product Visual (Clean Animated Floating Image with Soft Ground Depth Shadow) */}
+            {/* Right Column: Hero Product Visual with 3D Parallax Tilt, Radiant Ambient Light Aura, and 3D Floating Badges */}
             <div className="lg:col-span-5 xl:col-span-6 w-full flex items-center justify-center lg:justify-end mt-8 lg:mt-0">
-              <div className="relative w-full max-w-[540px] lg:max-w-[620px] xl:max-w-[680px] 2xl:max-w-[720px] flex items-center justify-center group/hero bg-transparent">
-                <div className="relative w-full flex items-center justify-center animate-hero-float">
-                  <img
-                    src={heroCampaignImg}
-                    alt="Élixir Botanique Skincare Ritual"
-                    loading="eager"
-                    fetchPriority="high"
-                    decoding="async"
-                    width={680}
-                    height={540}
-                    className="w-full h-auto object-contain max-h-[480px] sm:max-h-[540px] lg:max-h-[600px] transition-transform duration-700 ease-out group-hover/hero:scale-[1.03] select-none filter drop-shadow-[0_22px_32px_rgba(31,37,32,0.13)]"
-                    onError={(e) => handleImageError(e, `${import.meta.env.BASE_URL}hero-campaign.jpg`)}
-                  />
-                  {/* Clean Ground Floor Shadow Synchronized With Float Animation */}
-                  <div className="absolute -bottom-4 sm:-bottom-6 left-1/2 w-[72%] sm:w-[76%] h-6 sm:h-8 bg-[#1F2520]/14 rounded-[100%] blur-xl pointer-events-none animate-hero-shadow" />
+              <div className="relative w-full max-w-[540px] lg:max-w-[620px] xl:max-w-[680px] 2xl:max-w-[720px] flex items-center justify-center group/hero bg-transparent hero-3d-scene">
+                {/* 3D Multi-Layered Ambient Light Radiance */}
+                <div className="absolute inset-0 m-auto w-[85%] h-[85%] rounded-full hero-aura-emerald pointer-events-none" />
+                <div className="absolute inset-0 m-auto w-[92%] h-[92%] rounded-full hero-aura-gold pointer-events-none" />
+
+                {/* 3D Tilt Card (Smooth Mouse Reaction + 3D Rotation) */}
+                <div className="relative w-full flex items-center justify-center hero-3d-card">
+                  {/* Ongoing Natural 3D Float */}
+                  <div className="relative w-full flex items-center justify-center animate-hero-float transform-style-3d">
+                    {/* Floating 3D Micro-Pill 1 (Top Left) */}
+                    <div className="absolute top-2 sm:top-6 left-2 sm:left-8 z-20 hero-3d-badge-1 animate-hero-badge-1 pointer-events-none select-none">
+                      <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-2xl bg-white/90 backdrop-blur-md border border-white/80 shadow-[0_12px_24px_rgba(31,37,32,0.12)]">
+                        <div className="w-5 h-5 rounded-full bg-emerald-50 text-[#388E3C] flex items-center justify-center">
+                          <Droplets size={12} className="stroke-[2.5]" />
+                        </div>
+                        <div className="flex flex-col text-left">
+                          <span className="text-[10px] sm:text-[11px] font-bold text-[#1F2520] tracking-wide leading-none">24H HYDRATION</span>
+                          <span className="text-[8px] sm:text-[9px] font-medium text-[#71856B] leading-tight">pH 5.5 Balanced</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Floating 3D Micro-Pill 2 (Bottom Right nestled near Cream Jar) */}
+                    <div className="absolute bottom-6 sm:bottom-10 right-3 sm:right-10 lg:right-12 z-20 hero-3d-badge-2 animate-hero-badge-2 pointer-events-none select-none">
+                      <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-2xl bg-white/90 backdrop-blur-md border border-[#ECE8DE] shadow-[0_12px_24px_rgba(31,37,32,0.12)]">
+                        <div className="w-5 h-5 rounded-full bg-amber-50 text-[#C29B38] flex items-center justify-center">
+                          <Sparkles size={12} className="stroke-[2.5]" />
+                        </div>
+                        <div className="flex flex-col text-left">
+                          <span className="text-[10px] sm:text-[11px] font-bold text-[#1F2520] tracking-wide leading-none">99.4% DERMA-ACTIVE</span>
+                          <span className="text-[8px] sm:text-[9px] font-medium text-[#71856B] leading-tight">Clinical Dispensary</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Hero Skincare Ritual Product Image with 3D Depth */}
+                    <img
+                      src={heroCampaignImg}
+                      alt="Élixir Botanique Skincare Ritual"
+                      loading="eager"
+                      fetchPriority="high"
+                      decoding="async"
+                      width={680}
+                      height={540}
+                      className="w-full h-auto object-contain max-h-[480px] sm:max-h-[540px] lg:max-h-[600px] select-none hero-3d-product transition-transform duration-700 ease-out group-hover/hero:scale-[1.04]"
+                      onError={(e) => handleImageError(e, `${import.meta.env.BASE_URL}hero-campaign.jpg`)}
+                    />
+
+                    {/* Dynamic 3D Ground Depth Shadow Synchronized With Float & Cursor Movement */}
+                    <div className="absolute -bottom-4 sm:-bottom-6 left-1/2 w-[72%] sm:w-[76%] h-6 sm:h-8 bg-[#1F2520]/14 rounded-[100%] blur-xl pointer-events-none hero-3d-shadow animate-hero-shadow" />
+                  </div>
                 </div>
               </div>
             </div>
@@ -579,11 +650,9 @@ export default function HomePage() {
             </div>
           </div>
 
-          {loading && bestsellers.length === 0 && catalogProducts.length === 0 ? (
+          {loadingBestsellers ? (
             <ProductGridSkeleton count={5} columns={5} />
-          ) : error && bestsellers.length === 0 && catalogProducts.length === 0 ? (
-            <ErrorState message={error} onRetry={loadData} />
-          ) : (
+          ) : displayBestsellers.length > 0 ? (
             <div className="relative">
               {canScrollBestLeft && (
                 <div className="absolute left-0 top-0 bottom-0 w-8 sm:w-12 bg-gradient-to-r from-white to-transparent pointer-events-none z-10 transition-opacity duration-300" />
@@ -602,7 +671,7 @@ export default function HomePage() {
                   WebkitOverflowScrolling: 'touch',
                 }}
               >
-                {(bestsellers.length > 0 ? bestsellers : catalogProducts).map((product) => (
+                {displayBestsellers.map((product) => (
                   <div
                     key={product.id}
                     className="shrink-0 w-[180px] xs:w-[210px] sm:w-[240px] md:w-[260px] flex flex-col"
@@ -611,6 +680,10 @@ export default function HomePage() {
                   </div>
                 ))}
               </div>
+            </div>
+          ) : (
+            <div className="py-8 text-center text-sm text-[#71856B]">
+              No formulas available at the moment.
             </div>
           )}
         </div>
@@ -667,9 +740,9 @@ export default function HomePage() {
             </div>
           </div>
 
-          {loading && newArrivals.length === 0 ? (
+          {loadingNewArrivals ? (
             <ProductGridSkeleton count={5} columns={5} />
-          ) : (
+          ) : displayNewArrivals.length > 0 ? (
             <div className="relative">
               {canScrollNewLeft && (
                 <div className="absolute left-0 top-0 bottom-0 w-8 sm:w-12 bg-gradient-to-r from-[#FAF9F5] to-transparent pointer-events-none z-10 transition-opacity duration-300" />
@@ -688,7 +761,7 @@ export default function HomePage() {
                   WebkitOverflowScrolling: 'touch',
                 }}
               >
-                {(newArrivals.length > 0 ? newArrivals : catalogProducts).map((product) => (
+                {displayNewArrivals.map((product) => (
                   <div
                     key={product.id}
                     className="shrink-0 w-[180px] xs:w-[210px] sm:w-[240px] md:w-[260px] flex flex-col"
@@ -697,6 +770,10 @@ export default function HomePage() {
                   </div>
                 ))}
               </div>
+            </div>
+          ) : (
+            <div className="py-8 text-center text-sm text-[#71856B]">
+              No new arrivals available at the moment.
             </div>
           )}
         </div>

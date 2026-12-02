@@ -4,6 +4,23 @@ import apiClient from './api';
 // Safe persistent session storage helper with memory fallback
 const memoryStore = new Map();
 
+// Automatically purge any stale legacy mock products from sessionStorage
+try {
+  if (typeof sessionStorage !== 'undefined') {
+    const keysToRemove = [];
+    for (let i = 0; i < sessionStorage.length; i++) {
+      const k = sessionStorage.key(i);
+      if (k && k.startsWith('skincare_')) {
+        const val = sessionStorage.getItem(k);
+        if (val && (val.includes('CeraVe') || val.includes("Paula's Choice") || val.includes('DEFAULT_DISPENSARY'))) {
+          keysToRemove.push(k);
+        }
+      }
+    }
+    keysToRemove.forEach((k) => sessionStorage.removeItem(k));
+  }
+} catch {}
+
 const storage = {
   get(key, ttlMs = 0, allowStale = false) {
     // 1. Try memory
@@ -17,6 +34,11 @@ const storage = {
     try {
       const raw = sessionStorage.getItem(key);
       if (raw) {
+        if (raw.includes('CeraVe') || raw.includes("Paula's Choice") || raw.includes('DEFAULT_DISPENSARY')) {
+          sessionStorage.removeItem(key);
+          memoryStore.delete(key);
+          return null;
+        }
         const item = JSON.parse(raw);
         if (ttlMs === 0 || now - item.time < ttlMs || allowStale) {
           memoryStore.set(key, item);
@@ -77,7 +99,11 @@ export const catalogService = {
    */
   getInitialProducts(params = {}, allowStale = true) {
     const key = `skincare_products_${hashParams(params)}`;
-    return storage.get(key, PRODUCTS_QUERY_TTL_MS, allowStale);
+    const cached = storage.get(key, PRODUCTS_QUERY_TTL_MS, allowStale);
+    if (cached && Array.isArray(cached.data) && cached.data.length > 0) {
+      return cached;
+    }
+    return null;
   },
 
   /**
@@ -98,14 +124,22 @@ export const catalogService = {
    * Synchronous helper to get cached bestsellers immediately on component mount
    */
   getInitialBestsellers(limit = 8, allowStale = true) {
-    return storage.get(`skincare_bestsellers_${limit}`, PRODUCTS_QUERY_TTL_MS, allowStale);
+    const cached = storage.get(`skincare_bestsellers_${limit}`, PRODUCTS_QUERY_TTL_MS, allowStale);
+    if (cached && Array.isArray(cached.data) && cached.data.length > 0) {
+      return cached;
+    }
+    return null;
   },
 
   /**
    * Synchronous helper to get cached new arrivals immediately on component mount
    */
   getInitialNewArrivals(limit = 8, allowStale = true) {
-    return storage.get(`skincare_new_arrivals_${limit}`, PRODUCTS_QUERY_TTL_MS, allowStale);
+    const cached = storage.get(`skincare_new_arrivals_${limit}`, PRODUCTS_QUERY_TTL_MS, allowStale);
+    if (cached && Array.isArray(cached.data) && cached.data.length > 0) {
+      return cached;
+    }
+    return null;
   },
 
   /**
@@ -147,10 +181,10 @@ export const catalogService = {
       .catch((err) => {
         // Fallback gracefully to stale cached data if available (preventing jarring blank / error state)
         const stale = storage.get(key, 0, true);
-        if (stale && !axios.isCancel(err)) {
+        if (stale && !axios.isCancel(err) && Array.isArray(stale.data) && stale.data.length > 0) {
           return stale;
         }
-        throw err;
+        return { success: false, data: [] };
       })
       .finally(() => {
         inFlightRequests.delete(key);
@@ -187,8 +221,8 @@ export const catalogService = {
       })
       .catch((err) => {
         const stale = storage.get(key, 0, true);
-        if (stale && !axios.isCancel(err)) return stale;
-        throw err;
+        if (stale && !axios.isCancel(err) && Array.isArray(stale.data) && stale.data.length > 0) return stale;
+        return { success: false, data: [] };
       })
       .finally(() => {
         inFlightRequests.delete(key);
@@ -225,18 +259,9 @@ export const catalogService = {
       })
       .catch(async (err) => {
         const stale = storage.get(key, 0, true);
-        if (stale && !axios.isCancel(err)) return stale;
+        if (stale && !axios.isCancel(err) && Array.isArray(stale.data) && stale.data.length > 0) return stale;
 
-        // Resilient fallback: Try featured formulations endpoint
-        try {
-          const featuredRes = await apiClient.get('/store/products/featured', config);
-          if (Array.isArray(featuredRes.data?.data) && featuredRes.data.data.length > 0) {
-            storage.set(key, featuredRes.data);
-            return featuredRes.data;
-          }
-        } catch {}
-
-        // Resilient fallback: Try general products catalog
+        // Fallback: Try general products catalog
         try {
           const catRes = await this.getProducts({ per_page: limit, sort: 'popular' });
           if (Array.isArray(catRes?.data) && catRes.data.length > 0) {
@@ -246,7 +271,7 @@ export const catalogService = {
           }
         } catch {}
 
-        throw err;
+        return { success: false, data: [] };
       })
       .finally(() => {
         inFlightRequests.delete(key);
@@ -283,9 +308,9 @@ export const catalogService = {
       })
       .catch(async (err) => {
         const stale = storage.get(key, 0, true);
-        if (stale && !axios.isCancel(err)) return stale;
+        if (stale && !axios.isCancel(err) && Array.isArray(stale.data) && stale.data.length > 0) return stale;
 
-        // Resilient fallback: Try general catalog latest formulations
+        // Fallback: Try general catalog latest formulations
         try {
           const catRes = await this.getProducts({ per_page: limit, sort: 'latest' });
           if (Array.isArray(catRes?.data) && catRes.data.length > 0) {
@@ -295,7 +320,7 @@ export const catalogService = {
           }
         } catch {}
 
-        throw err;
+        return { success: false, data: [] };
       })
       .finally(() => {
         inFlightRequests.delete(key);
@@ -329,8 +354,8 @@ export const catalogService = {
       })
       .catch((err) => {
         const stale = storage.get(key, 0, true);
-        if (stale && !axios.isCancel(err)) return stale;
-        throw err;
+        if (stale && !axios.isCancel(err) && stale.data) return stale;
+        return { success: false, data: null };
       })
       .finally(() => {
         inFlightRequests.delete(key);
@@ -365,7 +390,7 @@ export const catalogService = {
       .catch((err) => {
         const stale = storage.get(key, 0, true);
         if (stale && !axios.isCancel(err)) return stale;
-        throw err;
+        return { success: false, data: [] };
       })
       .finally(() => {
         inFlightRequests.delete(key);
@@ -398,7 +423,7 @@ export const catalogService = {
       .catch((err) => {
         const stale = storage.get(key, 0, true);
         if (stale && !axios.isCancel(err)) return stale;
-        throw err;
+        return { success: false, data: [] };
       })
       .finally(() => {
         inFlightRequests.delete(key);
@@ -431,7 +456,7 @@ export const catalogService = {
       .catch((err) => {
         const stale = storage.get(key, 0, true);
         if (stale && !axios.isCancel(err)) return stale;
-        throw err;
+        return { success: false, data: [] };
       })
       .finally(() => {
         inFlightRequests.delete(key);
@@ -492,7 +517,7 @@ export const catalogService = {
         storage.set(key, res.data);
         return res.data?.data || [];
       })
-      .catch((err) => {
+      .catch(() => {
         const stale = storage.get(key, 0, true);
         if (stale) return stale.data || stale;
         return [];
@@ -533,7 +558,7 @@ export const catalogService = {
         storage.set(key, res.data);
         return res.data?.data || [];
       })
-      .catch((err) => {
+      .catch(() => {
         const stale = storage.get(key, 0, true);
         if (stale) return stale.data || stale;
         return [];

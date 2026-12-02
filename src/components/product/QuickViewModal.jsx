@@ -10,7 +10,7 @@ import PriceDisplay from './PriceDisplay';
 import RatingDisplay from './RatingDisplay';
 import ProductBadge from './ProductBadge';
 import QuantitySelector from '../cart/QuantitySelector';
-import { X, ShoppingBag, Heart, ArrowRight, ShieldCheck, Check } from 'lucide-react';
+import { X, ShoppingBag, Heart, ArrowRight, Check } from 'lucide-react';
 import { resolveImageUrl, handleImageError } from '../../utils/imageUrl';
 
 export default function QuickViewModal({ product, isOpen, onClose }) {
@@ -38,10 +38,6 @@ export default function QuickViewModal({ product, isOpen, onClose }) {
 
   const regularPrice = Number(product.sale_price ?? product.price) || 0;
   const finalPrice = Number(product.final_price ?? product.sale_price ?? product.price) || 0;
-  const hasDiscount = Boolean(product.has_discount || regularPrice > finalPrice);
-  const discountPercent = hasDiscount
-    ? Math.round(((regularPrice - finalPrice) / regularPrice) * 100)
-    : 0;
 
   const stockQty = Number(product.qty ?? product.stock ?? 0);
   const isOutOfStock = stockQty <= 0;

@@ -24,7 +24,7 @@ export default function LoyaltyPage() {
           setError(null);
         }
       })
-      .catch((err) => {
+      .catch(() => {
         if (mounted) setError('Unable to load loyalty profile at this time.');
       })
       .finally(() => {

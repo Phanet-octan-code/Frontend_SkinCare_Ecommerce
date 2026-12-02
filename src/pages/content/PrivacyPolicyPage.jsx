@@ -2,13 +2,8 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import Breadcrumbs from '../../components/navigation/Breadcrumbs';
 import {
-  ShieldCheck,
   Lock,
   Database,
-  Eye,
-  FileCheck,
-  CheckCircle2,
-  Mail,
   UserCheck,
 } from 'lucide-react';
 

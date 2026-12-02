@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import ProductBadge from './ProductBadge';
-import { ZoomIn, X, ChevronLeft, ChevronRight, Eye } from 'lucide-react';
+import { ZoomIn, X, ChevronLeft, ChevronRight } from 'lucide-react';
 import { resolveImageUrl, handleImageError } from '../../utils/imageUrl';
 
 export default function ProductGallery({

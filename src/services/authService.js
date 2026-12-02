@@ -1,4 +1,16 @@
-import apiClient from './api';
+import apiClient, { getBackendOrigin, getGoogleAuthOrigin } from './api';
+
+const persistSession = (payload) => {
+  const token = payload?.token || payload?.data?.token;
+  const customer = payload?.customer || payload?.data?.customer || payload?.data;
+  if (token) {
+    localStorage.setItem('skincare_customer_token', token);
+    if (customer) {
+      localStorage.setItem('skincare_customer_user', JSON.stringify(customer));
+    }
+  }
+  return { token, customer };
+};
 
 export const authService = {
   /**
@@ -7,12 +19,7 @@ export const authService = {
    */
   async register(data) {
     const res = await apiClient.post('/customer/register', data);
-    const token = res.data?.token || res.data?.data?.token;
-    const customer = res.data?.customer || res.data?.data?.customer || res.data?.data;
-    if (token) {
-      localStorage.setItem('skincare_customer_token', token);
-      localStorage.setItem('skincare_customer_user', JSON.stringify(customer));
-    }
+    persistSession(res.data);
     return res.data;
   },
 
@@ -22,12 +29,38 @@ export const authService = {
    */
   async login(data) {
     const res = await apiClient.post('/customer/login', data);
-    const token = res.data?.token || res.data?.data?.token;
-    const customer = res.data?.customer || res.data?.data?.customer || res.data?.data;
-    if (token) {
-      localStorage.setItem('skincare_customer_token', token);
-      localStorage.setItem('skincare_customer_user', JSON.stringify(customer));
+    persistSession(res.data);
+    return res.data;
+  },
+
+  /**
+   * Build the backend Google OAuth 2.0 redirect URL.
+   * @param {string} redirectTo Relative frontend route after login
+   */
+  getGoogleRedirectUrl(redirectTo = '/account/profile') {
+    const safeRedirect =
+      typeof redirectTo === 'string' && redirectTo.startsWith('/') && !redirectTo.startsWith('//')
+        ? redirectTo
+        : '/account/profile';
+
+    const params = new URLSearchParams({
+      redirect_to: safeRedirect,
+    });
+
+    if (typeof window !== 'undefined' && window.location?.origin) {
+      params.set('frontend_origin', window.location.origin);
     }
+
+    return `${getGoogleAuthOrigin()}/api/auth/google/redirect?${params.toString()}`;
+  },
+
+  /**
+   * Exchange single-use Google callback code for Sanctum session token & customer profile.
+   * @param {string} code
+   */
+  async exchangeGoogleCode(code) {
+    const res = await apiClient.post(`${getBackendOrigin()}/api/auth/google/exchange`, { code });
+    persistSession(res.data);
     return res.data;
   },
 
@@ -46,12 +79,7 @@ export const authService = {
    */
   async resetPassword(data) {
     const res = await apiClient.post('/customer/reset-password', data);
-    const token = res.data?.token || res.data?.data?.token;
-    const customer = res.data?.customer || res.data?.data?.customer || res.data?.data;
-    if (token) {
-      localStorage.setItem('skincare_customer_token', token);
-      localStorage.setItem('skincare_customer_user', JSON.stringify(customer));
-    }
+    persistSession(res.data);
     return res.data;
   },
 
@@ -93,7 +121,7 @@ export const authService = {
 
   /**
    * Update password with current password verification
-   * @param {{ current_password: string, password: string, password_confirmation: string }} data
+   * @param {{ current_password?: string, password: string, password_confirmation: string }} data
    */
   async updatePassword(data) {
     const res = await apiClient.put('/customer/password', data);

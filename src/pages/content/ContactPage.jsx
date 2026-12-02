@@ -9,9 +9,6 @@ import {
   Clock,
   Send,
   CheckCircle2,
-  AlertCircle,
-  MessageSquare,
-  ShieldCheck,
   Sparkles,
 } from 'lucide-react';
 
