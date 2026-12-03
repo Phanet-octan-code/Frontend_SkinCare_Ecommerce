@@ -48,7 +48,8 @@ export const authService = {
     });
 
     if (typeof window !== 'undefined' && window.location?.origin) {
-      params.set('frontend_origin', window.location.origin);
+      const basePath = (import.meta.env.BASE_URL || '/').replace(/\/$/, '');
+      params.set('frontend_origin', `${window.location.origin}${basePath}`);
     }
 
     return `${getGoogleAuthOrigin()}/api/auth/google/redirect?${params.toString()}`;
