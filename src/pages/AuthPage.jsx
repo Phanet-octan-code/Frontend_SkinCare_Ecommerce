@@ -7,6 +7,7 @@ import Input from '../components/forms/Input';
 import Breadcrumbs from '../components/navigation/Breadcrumbs';
 import GoogleSignInButton, { AuthOrDivider } from '../components/auth/GoogleSignInButton';
 import authService from '../services/authService';
+import { getBackendOrigin } from '../services/api';
 import { getGoogleOAuthErrorMessage } from '../utils/oauthErrors';
 import { Lock, Mail, User, Phone, ArrowRight, Sparkles, ShieldCheck, Leaf } from 'lucide-react';
 
@@ -29,6 +30,14 @@ export default function AuthPage({ initialMode }) {
       navigate(from, { replace: true });
     }
   }, [isAuthenticated, navigate, from]);
+
+  // Silently wake up the backend (e.g., Render free tier) while user is on the sign-in screen
+  useEffect(() => {
+    const origin = getBackendOrigin();
+    if (origin && /^https?:\/\//i.test(origin)) {
+      fetch(`${origin}/up`, { mode: 'no-cors', keepalive: true }).catch(() => {});
+    }
+  }, []);
 
   // Sync tab if URL changes
   useEffect(() => {
